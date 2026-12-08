@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>imgtoletter — распознавание рукописных цифр</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1f; }
+  canvas { border: 2px solid #555; border-radius: 8px; touch-action: none; cursor: crosshair; background: #fff; max-width: 100%; }
+  button { font-size: 1rem; padding: .5rem 1rem; margin: .75rem .5rem .75rem 0; cursor: pointer; }
+  #result { font-size: 1.1rem; min-height: 6rem; }
+  #label { font-size: 3rem; font-weight: bold; }
+  .bar { height: 10px; background: #3b82f6; border-radius: 5px; }
+  .row { display: grid; grid-template-columns: 2rem 1fr 4rem; align-items: center; gap: .5rem; margin: .2rem 0; }
+  .warn { color: #b45309; }
+  .err { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Распознавание цифр</h1>
+<p>Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.</p>
+<canvas id="pad" width="280" height="280"></canvas>
+<div>
+  <button id="go">Распознать</button>
+  <button id="clear">Очистить</button>
+</div>
+<div id="result" aria-live="polite"></div>
+<script>
+const canvas = document.getElementById("pad");
+const ctx = canvas.getContext("2d");
+const result = document.getElementById("result");
+let drawing = false;
+
+function reset() {
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 18;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  result.textContent = "";
+}
+
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  drawing = true;
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = pos(e);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + 0.01, y);
+  ctx.stroke();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drawing) return;
+  const [x, y] = pos(e);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+});
+for (const ev of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(ev, () => { drawing = false; });
+}
+
+function show(html) { result.innerHTML = html; }
+function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+async function recognise() {
+  show("Распознаю…");
+  try {
+    const response = await fetch("/api/v1/predict/canvas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      show(`<span class="err">${esc(data.title || "Ошибка")}: ${esc(data.detail || response.status)}</span>`);
+      return;
+    }
+    const top = data.probabilities
+      .map((p, digit) => [digit, p])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+    const rows = top.map(([d, p]) =>
+      `<div class="row"><span>${d}</span><div class="bar" style="width:${(p * 100).toFixed(0)}%"></div><span>${(p * 100).toFixed(1)}%</span></div>`
+    ).join("");
+    const warn = data.uncertain ? `<div class="warn">Низкая уверенность — попробуйте нарисовать чётче.</div>` : "";
+    show(`<div id="label">${data.label}</div>${warn}${rows}`);
+  } catch (err) {
+    show(`<span class="err">Не удалось связаться с сервером</span>`);
+  }
+}
+
+document.getElementById("go").addEventListener("click", recognise);
+document.getElementById("clear").addEventListener("click", reset);
+reset();
+</script>
+</body>
+</html>

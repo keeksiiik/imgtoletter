@@ -21,6 +21,7 @@ dependencies = [
     "opentelemetry-api>=1.26",
     "opentelemetry-sdk>=1.26",
     "opentelemetry-instrumentation-fastapi>=0.47b0",
+    "scipy>=1.18.1",
 ]
 
 [project.scripts]
@@ -67,7 +68,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*"]
+module = ["sklearn.*", "joblib.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

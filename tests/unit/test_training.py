@@ -12,7 +12,7 @@ from imgtoletter.adapters.ml.trainer import TrainedModel, train_model
 from imgtoletter.cli import app
 from imgtoletter.domain.errors import ModelNotLoadedError
 
-SMALL_GRID = {"svc__C": [10.0], "svc__gamma": [1e-3]}
+SMALL_GRID = {"svc__C": [10.0], "svc__gamma": ["scale"]}
 
 
 @pytest.fixture(scope="module")
