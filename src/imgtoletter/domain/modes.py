@@ -25,4 +25,6 @@ LETTERS = RecognitionMode(
     name="letters", title="Русские буквы (заглавные)", side=16, max_value=255.0
 )
 
-MODES: dict[str, RecognitionMode] = {m.name: m for m in (DIGITS, LETTERS)}
+ALL = RecognitionMode(name="all", title="Цифры и русские буквы", side=16, max_value=255.0)
+
+MODES: dict[str, RecognitionMode] = {m.name: m for m in (ALL, DIGITS, LETTERS)}

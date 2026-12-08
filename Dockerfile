@@ -6,8 +6,9 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY data/charset.npz ./data/charset.npz
 RUN uv sync --frozen --no-dev
-# Train both models; letters need the CoMNIST archive (downloaded, checksum-verified, then removed).
+# Train the combined digits+letters model from the bundled charset (takes a few minutes).
 RUN .venv/bin/imgtoletter train all --output-dir /app/models && rm -rf /app/data
 
 FROM python:3.12-slim

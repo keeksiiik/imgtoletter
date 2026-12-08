@@ -23,7 +23,7 @@ async def test_add_list_count_newest_first(history_repo: SqlAlchemyHistoryReposi
     older = await history_repo.list(limit=2, offset=2)
     assert [r.prediction.label for r in older] == ["1"]
     assert [c.label for c in older[0].prediction.candidates] == ["1", "0", "1"]
-    assert older[0].prediction.mode == "digits"
+    assert older[0].prediction.mode == "all"
 
 
 async def test_storage_failure_is_wrapped(tmp_path: Path) -> None:
@@ -52,9 +52,7 @@ def _png() -> bytes:
 async def client(
     history_repo: SqlAlchemyHistoryRepository, tmp_path: Path
 ) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(
-        Settings(model_dir=tmp_path / "none"), {"digits": StubClassifier()}, history_repo
-    )
+    app = create_app(Settings(model_dir=tmp_path / "none"), {"all": StubClassifier()}, history_repo)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c,
@@ -70,7 +68,7 @@ async def test_predict_is_recorded_and_listed(client: httpx.AsyncClient) -> None
     assert page["total"] == 3
     assert len(page["items"]) == 2
     assert page["items"][0]["label"] == "7"
-    assert page["items"][0]["mode"] == "digits"
+    assert page["items"][0]["mode"] == "all"
     assert page["items"][0]["model_version"] == "test-1"
     assert len(page["items"][0]["image_sha256"]) == 64
 
@@ -81,7 +79,7 @@ async def test_history_validates_paging(client: httpx.AsyncClient, params: dict[
 
 
 async def test_history_disabled_returns_503(tmp_path: Path) -> None:
-    app = create_app(Settings(model_dir=tmp_path / "none"), {"digits": StubClassifier()})
+    app = create_app(Settings(model_dir=tmp_path / "none"), {"all": StubClassifier()})
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c,
@@ -97,7 +95,7 @@ async def test_predict_survives_history_failure(tmp_path: Path) -> None:
     )
     app = create_app(
         Settings(model_dir=tmp_path / "none"),
-        {"digits": StubClassifier()},
+        {"all": StubClassifier()},
         SqlAlchemyHistoryRepository(factory),
     )
     async with (

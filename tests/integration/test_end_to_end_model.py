@@ -31,7 +31,7 @@ def test_rendered_digits_are_recognised(client: TestClient) -> None:
     total = 60
     for sample, label in zip(features[:total], labels[:total], strict=True):
         response = client.post(
-            "/api/v1/predict", files={"file": ("d.png", digit_png(sample), "image/png")}
+            "/api/v1/predict?mode=digits", files={"file": ("d.png", digit_png(sample), "image/png")}
         )
         assert response.status_code == 200
         correct += response.json()["label"] == label

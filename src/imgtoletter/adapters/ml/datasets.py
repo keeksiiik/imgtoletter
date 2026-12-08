@@ -5,6 +5,7 @@ import logging
 import re
 import urllib.request
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -79,29 +80,15 @@ def _label_from_folder(folder: str) -> str:
     return chr(int(match.group(1), 16)) if match else folder
 
 
-def load_letters_dataset(archive: Path) -> tuple[NDArray[np.float64], NDArray[np.str_]]:
-    """Load CoMNIST Cyrillic letters from the zip archive without extracting it.
-
-    Every image goes through the same preprocessing as user input, so training and
-    inference see identical features.
+def iter_comnist_images(archive: Path) -> Iterator[tuple[str, bytes]]:
+    """Yield ``(uppercase letter, PNG bytes)`` from the CoMNIST archive, without extracting.
 
     Args:
         archive: Path to ``Cyrillic.zip``.
 
-    Returns:
-        Feature matrix ``(n, side*side)`` and one-letter string labels.
-
     Raises:
         ValueError: If the archive has too many or oversized members.
     """
-    preprocessor = PillowPreprocessor(
-        side=LETTERS.side,
-        max_value=LETTERS.max_value,
-        max_bytes=_MAX_MEMBER_BYTES,
-        max_pixels=1_000_000,
-    )
-    features: list[NDArray[np.float64]] = []
-    labels: list[str] = []
     with zipfile.ZipFile(archive) as zf:
         infos = zf.infolist()
         if len(infos) > _MAX_MEMBERS:
@@ -115,12 +102,39 @@ def load_letters_dataset(archive: Path) -> tuple[NDArray[np.float64], NDArray[np
                 continue
             if info.file_size > _MAX_MEMBER_BYTES:
                 raise ValueError(f"member too large: {info.filename}")
-            try:
-                features.append(preprocessor.to_features(zf.read(info)))
-            except InvalidImageError:
-                logger.debug("skipping unusable image %s", info.filename)
-                continue
-            labels.append(label)
+            yield label, zf.read(info)
+
+
+def load_letters_dataset(archive: Path) -> tuple[NDArray[np.float64], NDArray[np.str_]]:
+    """Load CoMNIST Cyrillic letters (uppercase only) as model features.
+
+    Every image goes through the same preprocessing as user input, so training and
+    inference see identical features.
+
+    Args:
+        archive: Path to ``Cyrillic.zip``.
+
+    Returns:
+        Feature matrix ``(n, side*side)`` and one-letter string labels.
+
+    Raises:
+        ValueError: If the archive is unusable or contains no images.
+    """
+    preprocessor = PillowPreprocessor(
+        side=LETTERS.side,
+        max_value=LETTERS.max_value,
+        max_bytes=_MAX_MEMBER_BYTES,
+        max_pixels=1_000_000,
+    )
+    features: list[NDArray[np.float64]] = []
+    labels: list[str] = []
+    for label, raw in iter_comnist_images(archive):
+        try:
+            features.append(preprocessor.to_features(raw))
+        except InvalidImageError:
+            logger.debug("skipping unusable CoMNIST image for %s", label)
+            continue
+        labels.append(label)
     if not features:
         raise ValueError("no letter images found in archive")
     return np.stack(features), np.array(labels)
