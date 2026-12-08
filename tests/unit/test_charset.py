@@ -109,3 +109,25 @@ def test_cli_build_dataset_and_train_all(sources: tuple[Path, Path, Path], tmp_p
     assert trained.exit_code == 0, trained.output
     assert (models / "all.joblib").is_file()
     assert (models / "all.json").is_file()
+
+
+def test_train_if_missing_skips_existing_model(
+    sources: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    cmnist, mnist, archive = sources
+    out = tmp_path / "charset.npz"
+    runner = CliRunner()
+    runner.invoke(
+        app,
+        [
+            *("build-dataset", "--cmnist-dir", str(cmnist), "--comnist-zip", str(archive)),
+            *("--mnist-dir", str(mnist), "--output", str(out), "--per-class", "5"),
+        ],
+    )
+    models = tmp_path / "models"
+    args = ["train", "all", "--data", str(out), "--output-dir", str(models), "--cv", "2"]
+    assert runner.invoke(app, args).exit_code == 0
+    first = (models / "all.joblib").stat().st_mtime_ns
+    skipped = runner.invoke(app, [*args, "--if-missing"])
+    assert skipped.exit_code == 0, skipped.output
+    assert (models / "all.joblib").stat().st_mtime_ns == first
