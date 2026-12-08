@@ -4,18 +4,21 @@ import base64
 import binascii
 from typing import Annotated
 
-from fastapi import APIRouter, File, Query, UploadFile
+from fastapi import APIRouter, File, Query, Request, UploadFile
 
 from imgtoletter.api.deps import HistoryDep, ModelInfoDep, PredictDep, SettingsDep
 from imgtoletter.api.schemas import (
+    CandidateOut,
     CanvasIn,
     HistoryItemOut,
     HistoryPage,
     ModelInfoOut,
+    ModeOut,
     PredictionOut,
 )
 from imgtoletter.domain.errors import ImageTooLargeError, InvalidImageError
 from imgtoletter.domain.models import Prediction
+from imgtoletter.domain.modes import MODES
 
 router = APIRouter(prefix="/api/v1", tags=["recognition"])
 
@@ -24,8 +27,11 @@ def _out(prediction: Prediction) -> PredictionOut:
     return PredictionOut(
         label=prediction.label,
         confidence=prediction.confidence,
-        probabilities=list(prediction.probabilities),
+        candidates=[
+            CandidateOut(label=c.label, probability=c.probability) for c in prediction.candidates
+        ],
         uncertain=prediction.uncertain,
+        mode=prediction.mode,
         model_version=prediction.model_version,
     )
 
@@ -66,11 +72,19 @@ async def predict_canvas(
     return _out(await use_case.execute(raw))
 
 
+@router.get("/modes")
+async def modes(request: Request) -> list[ModeOut]:
+    """List recognition modes and whether their models are loaded."""
+    loaded = request.app.state.model_infos
+    return [ModeOut(name=m.name, title=m.title, loaded=m.name in loaded) for m in MODES.values()]
+
+
 @router.get("/model")
 async def model(info: ModelInfoDep) -> ModelInfoOut:
     """Return metadata of the active model."""
     return ModelInfoOut(
         version=info.version,
+        mode=info.mode,
         dataset=info.dataset,
         trained_at=info.trained_at,
         accuracy=info.accuracy,
@@ -93,6 +107,7 @@ async def history(
             HistoryItemOut(
                 id=r.id,
                 created_at=r.created_at,
+                mode=r.prediction.mode,
                 label=r.prediction.label,
                 confidence=r.prediction.confidence,
                 uncertain=r.prediction.uncertain,

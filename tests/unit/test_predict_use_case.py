@@ -27,9 +27,12 @@ class FakeHistory:
 
 async def test_execute_returns_prediction_and_records_history() -> None:
     history = FakeHistory()
-    use_case = PredictUseCase(FakePreprocessor(), StubClassifier(3, 0.8), 0.5, history)
+    use_case = PredictUseCase(FakePreprocessor(), StubClassifier("3", 0.8), 0.5, history)
     result = await use_case.execute(b"img")
-    assert result.label == 3
+    assert result.label == "3"
+    assert result.mode == "digits"
+    assert result.candidates[0].label == "3"
+    assert len(result.candidates) == 3
     assert result.confidence == pytest.approx(0.8)
     assert not result.uncertain
     assert result.image_sha256 == hashlib.sha256(b"img").hexdigest()
@@ -38,7 +41,7 @@ async def test_execute_returns_prediction_and_records_history() -> None:
 
 @pytest.mark.parametrize(("confidence", "uncertain"), [(0.4, True), (0.5, False), (0.9, False)])
 async def test_threshold_flags_uncertain(confidence: float, uncertain: bool) -> None:
-    use_case = PredictUseCase(FakePreprocessor(), StubClassifier(1, confidence), 0.5)
+    use_case = PredictUseCase(FakePreprocessor(), StubClassifier("1", confidence), 0.5)
     assert (await use_case.execute(b"img")).uncertain is uncertain
 
 

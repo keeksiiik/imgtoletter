@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>imgtoletter — распознавание рукописных цифр</title>
+<title>imgtoletter — распознавание рукописных цифр и букв</title>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; color: #1b1b1f; }
   canvas { border: 2px solid #555; border-radius: 8px; touch-action: none; cursor: crosshair; background: #fff; max-width: 100%; }
@@ -12,13 +12,16 @@
   #label { font-size: 3rem; font-weight: bold; }
   .bar { height: 10px; background: #3b82f6; border-radius: 5px; }
   .row { display: grid; grid-template-columns: 2rem 1fr 4rem; align-items: center; gap: .5rem; margin: .2rem 0; }
+  fieldset { border: 1px solid #ccc; border-radius: 8px; margin-bottom: 1rem; }
+  fieldset label { margin-right: 1.2rem; cursor: pointer; }
   .warn { color: #b45309; }
   .err { color: #b91c1c; }
 </style>
 </head>
 <body>
-<h1>Распознавание цифр</h1>
-<p>Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.</p>
+<h1>Распознавание рукописного ввода</h1>
+<fieldset id="modes"><legend>Что рисуем</legend></fieldset>
+<p id="hint">Нарисуйте символ крупно, одним цветом, по центру поля.</p>
 <canvas id="pad" width="280" height="280"></canvas>
 <div>
   <button id="go">Распознать</button>
@@ -29,6 +32,13 @@
 const canvas = document.getElementById("pad");
 const ctx = canvas.getContext("2d");
 const result = document.getElementById("result");
+const modesBox = document.getElementById("modes");
+const hint = document.getElementById("hint");
+const HINTS = {
+  digits: "Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.",
+  letters: "Нарисуйте заглавную русскую букву крупно, одним цветом, по центру поля.",
+};
+let mode = "digits";
 let drawing = false;
 
 function reset() {
@@ -68,10 +78,36 @@ for (const ev of ["pointerup", "pointercancel"]) {
 function show(html) { result.innerHTML = html; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
+function setMode(name) {
+  mode = name;
+  hint.textContent = HINTS[name] || "";
+  reset();
+}
+
+async function loadModes() {
+  try {
+    const modes = await (await fetch("/api/v1/modes")).json();
+    for (const m of modes) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "mode";
+      input.value = m.name;
+      input.disabled = !m.loaded;
+      input.checked = m.name === mode;
+      input.addEventListener("change", () => setMode(m.name));
+      label.append(input, " " + m.title + (m.loaded ? "" : " (модель не загружена)"));
+      modesBox.append(label);
+    }
+  } catch (err) {
+    /* page still works for the default mode */
+  }
+}
+
 async function recognise() {
   show("Распознаю…");
   try {
-    const response = await fetch("/api/v1/predict/canvas", {
+    const response = await fetch(`/api/v1/predict/canvas?mode=${mode}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
@@ -81,15 +117,11 @@ async function recognise() {
       show(`<span class="err">${esc(data.title || "Ошибка")}: ${esc(data.detail || response.status)}</span>`);
       return;
     }
-    const top = data.probabilities
-      .map((p, digit) => [digit, p])
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3);
-    const rows = top.map(([d, p]) =>
-      `<div class="row"><span>${d}</span><div class="bar" style="width:${(p * 100).toFixed(0)}%"></div><span>${(p * 100).toFixed(1)}%</span></div>`
+    const rows = data.candidates.map((c) =>
+      `<div class="row"><span>${esc(c.label)}</span><div class="bar" style="width:${(c.probability * 100).toFixed(0)}%"></div><span>${(c.probability * 100).toFixed(1)}%</span></div>`
     ).join("");
     const warn = data.uncertain ? `<div class="warn">Низкая уверенность — попробуйте нарисовать чётче.</div>` : "";
-    show(`<div id="label">${data.label}</div>${warn}${rows}`);
+    show(`<div id="label">${esc(data.label)}</div>${warn}${rows}`);
   } catch (err) {
     show(`<span class="err">Не удалось связаться с сервером</span>`);
   }
@@ -98,6 +130,7 @@ async function recognise() {
 document.getElementById("go").addEventListener("click", recognise);
 document.getElementById("clear").addEventListener("click", reset);
 reset();
+loadModes();
 </script>
 </body>
 </html>

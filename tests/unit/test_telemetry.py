@@ -21,7 +21,7 @@ def _png() -> bytes:
 def test_predict_emits_request_and_predict_spans(tmp_path: Path) -> None:
     exporter = InMemorySpanExporter()
     app = create_app(
-        Settings(model_path=tmp_path / "none.joblib"), StubClassifier(), span_exporter=exporter
+        Settings(model_dir=tmp_path / "none"), {"digits": StubClassifier()}, span_exporter=exporter
     )
     with TestClient(app) as client:
         response = client.post("/api/v1/predict", files={"file": ("d.png", _png(), "image/png")})
@@ -29,19 +29,19 @@ def test_predict_emits_request_and_predict_spans(tmp_path: Path) -> None:
     spans = {s.name: s for s in exporter.get_finished_spans()}
     predict = spans["predict"]
     assert predict.attributes is not None
-    assert predict.attributes["prediction.label"] == 7
+    assert predict.attributes["prediction.label"] == "7"
     assert any("/api/v1/predict" in name for name in spans)
 
 
 def test_tracing_disabled_by_default(tmp_path: Path) -> None:
-    app = create_app(Settings(model_path=tmp_path / "none.joblib"), StubClassifier())
+    app = create_app(Settings(model_dir=tmp_path / "none"), {"digits": StubClassifier()})
     with TestClient(app) as client:
         assert client.get("/health/live").status_code == 200
 
 
 def test_tracing_enabled_by_setting(tmp_path: Path) -> None:
     app = create_app(
-        Settings(model_path=tmp_path / "none.joblib", otel_enabled=True), StubClassifier()
+        Settings(model_dir=tmp_path / "none", otel_enabled=True), {"digits": StubClassifier()}
     )
     with TestClient(app) as client:
         assert client.get("/health/live").status_code == 200

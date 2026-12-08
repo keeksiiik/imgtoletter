@@ -40,6 +40,7 @@ class PillowPreprocessor(ImagePreprocessor):
         max_value: float = 16.0,
         max_bytes: int = 1_048_576,
         max_pixels: int = 4_000_000,
+        margin_fraction: float = _MARGIN_FRACTION,
     ) -> None:
         """Initialise the preprocessor.
 
@@ -48,11 +49,13 @@ class PillowPreprocessor(ImagePreprocessor):
             max_value: Maximum intensity in the output (16 for ``digits``).
             max_bytes: Maximum accepted payload size in bytes.
             max_pixels: Maximum accepted width * height.
+            margin_fraction: Empty border around the strokes, as a fraction of their size.
         """
         self._side = side
         self._max_value = max_value
         self._max_bytes = max_bytes
         self._max_pixels = max_pixels
+        self._margin_fraction = margin_fraction
 
     @override
     def to_features(self, raw: bytes) -> NDArray[np.float64]:
@@ -102,11 +105,10 @@ class PillowPreprocessor(ImagePreprocessor):
         ]
         return cropped.astype(np.uint8)
 
-    @staticmethod
-    def _pad_to_square(cropped: NDArray[np.uint8]) -> NDArray[np.uint8]:
+    def _pad_to_square(self, cropped: NDArray[np.uint8]) -> NDArray[np.uint8]:
         height, width = cropped.shape
         size = max(height, width)
-        margin = round(size * _MARGIN_FRACTION)
+        margin = round(size * self._margin_fraction)
         canvas = np.zeros((size + 2 * margin, size + 2 * margin), dtype=np.uint8)
         top = margin + (size - height) // 2
         left = margin + (size - width) // 2

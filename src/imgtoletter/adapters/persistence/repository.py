@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from imgtoletter.adapters.persistence.models import PredictionRow
 from imgtoletter.domain.errors import HistoryUnavailableError
-from imgtoletter.domain.models import HistoryRecord, Prediction
+from imgtoletter.domain.models import Candidate, HistoryRecord, Prediction
 from imgtoletter.domain.ports import HistoryRepository
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,12 @@ def _to_record(row: PredictionRow) -> HistoryRecord:
         prediction=Prediction(
             label=row.label,
             confidence=row.confidence,
-            probabilities=tuple(row.probabilities),
+            candidates=tuple(
+                Candidate(str(c["label"]), float(c["probability"]))
+                for c in row.candidates
+                if isinstance(c, dict)  # rows written before migration 0002 hold bare floats
+            ),
+            mode=row.mode,
             uncertain=row.uncertain,
             model_version=row.model_version,
             image_sha256=row.image_sha256,
@@ -50,7 +55,10 @@ class SqlAlchemyHistoryRepository(HistoryRepository):
             uncertain=prediction.uncertain,
             image_sha256=prediction.image_sha256,
             model_version=prediction.model_version,
-            probabilities=list(prediction.probabilities),
+            candidates=[
+                {"label": c.label, "probability": c.probability} for c in prediction.candidates
+            ],
+            mode=prediction.mode,
         )
         try:
             async with self._session_factory() as session, session.begin():

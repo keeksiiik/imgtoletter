@@ -24,14 +24,15 @@ def trained() -> TrainedModel:
 def test_dataset_shape() -> None:
     features, labels = load_digits_dataset()
     assert features.shape == (1797, 64)
-    assert set(labels) == set(range(10))
+    assert set(labels) == set("0123456789")
     assert features.max() == 16
 
 
 def test_training_meets_quality_target(trained: TrainedModel) -> None:
     assert trained.info.accuracy >= 0.97
     assert trained.info.macro_f1 >= 0.97
-    assert trained.info.classes == tuple(range(10))
+    assert trained.info.classes == tuple("0123456789")
+    assert trained.info.mode == "digits"
     assert trained.info.n_features == 64
 
 
@@ -90,8 +91,9 @@ def test_sklearn_version_mismatch_rejected(trained: TrainedModel, tmp_path: Path
 
 
 def test_cli_train_writes_artifacts(tmp_path: Path) -> None:
-    out = tmp_path / "model.joblib"
-    result = CliRunner().invoke(app, ["train", "--output", str(out), "--cv", "2"])
+    result = CliRunner().invoke(
+        app, ["train", "digits", "--output-dir", str(tmp_path), "--cv", "2"]
+    )
     assert result.exit_code == 0, result.output
-    assert out.is_file()
-    assert out.with_suffix(".json").is_file()
+    assert (tmp_path / "digits.joblib").is_file()
+    assert (tmp_path / "digits.json").is_file()

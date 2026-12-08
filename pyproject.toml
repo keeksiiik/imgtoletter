@@ -54,6 +54,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "C901", "ANN", "S", "T20", "PT", "RUF"]
+# The project works with Cyrillic text, so look-alike Latin/Cyrillic letters are expected.
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "ANN"]

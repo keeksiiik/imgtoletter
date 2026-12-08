@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="IMGTOLETTER_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://imgtoletter:imgtoletter@localhost:5432/imgtoletter"
-    model_path: Path = Path("models/model.joblib")
+    model_dir: Path = Path("models")
+    data_dir: Path = Path("data")
     max_upload_bytes: int = 1_048_576
     confidence_threshold: float = 0.5
     log_level: str = "INFO"
