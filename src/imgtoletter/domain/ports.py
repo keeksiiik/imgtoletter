@@ -5,7 +5,7 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
-from imgtoletter.domain.models import ModelInfo
+from imgtoletter.domain.models import ModelInfo, Prediction
 
 
 class ImagePreprocessor(Protocol):
@@ -44,4 +44,12 @@ class Classifier(Protocol):
         Returns:
             Array of shape ``(n_samples, n_classes)`` whose rows sum to one.
         """
+        ...
+
+
+class HistoryRepository(Protocol):
+    """Stores and lists past predictions."""
+
+    async def add(self, prediction: Prediction) -> None:
+        """Persist a prediction."""
         ...

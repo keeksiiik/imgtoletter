@@ -1,24 +1,69 @@
 """FastAPI application factory."""
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from imgtoletter import __version__
+from imgtoletter.adapters.ml.model_store import load_model
+from imgtoletter.adapters.ml.sklearn_classifier import SklearnClassifier
+from imgtoletter.adapters.preprocessing.pillow_preprocessor import PillowPreprocessor
+from imgtoletter.api.errors import register_error_handlers
 from imgtoletter.api.health import router as health_router
+from imgtoletter.api.routes import router as api_router
+from imgtoletter.application.predict import PredictUseCase
 from imgtoletter.config import Settings
+from imgtoletter.domain.errors import ModelNotLoadedError
+from imgtoletter.domain.ports import Classifier
 from imgtoletter.logging import configure_logging
 
+logger = logging.getLogger(__name__)
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+
+def _wire(app: FastAPI, settings: Settings, classifier: Classifier | None) -> None:
+    """Build the object graph (composition root) and store it on ``app.state``."""
+    if classifier is None:
+        try:
+            pipeline, info = load_model(settings.model_path)
+            classifier = SklearnClassifier(pipeline, info)
+        except ModelNotLoadedError as exc:
+            logger.warning("starting without a model: %s", exc)
+    app.state.model_info = classifier.info if classifier else None
+    app.state.predict_use_case = (
+        PredictUseCase(
+            PillowPreprocessor(max_bytes=settings.max_upload_bytes),
+            classifier,
+            settings.confidence_threshold,
+        )
+        if classifier
+        else None
+    )
+
+
+def create_app(settings: Settings | None = None, classifier: Classifier | None = None) -> FastAPI:
     """Build the FastAPI application.
 
     Args:
         settings: Optional settings override; loaded from the environment by default.
+        classifier: Optional preloaded classifier (used by tests); otherwise the model
+            is loaded from ``settings.model_path`` at startup.
 
     Returns:
         Configured FastAPI instance.
     """
     settings = settings or Settings()
     configure_logging(settings.log_level)
-    app = FastAPI(title="imgtoletter", version=__version__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        _wire(app, settings, classifier)
+        yield
+
+    app = FastAPI(title="imgtoletter", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    register_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(api_router)
     return app

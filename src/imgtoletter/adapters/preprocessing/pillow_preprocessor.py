@@ -21,7 +21,9 @@ logger = logging.getLogger(__name__)
 ALLOWED_FORMATS = frozenset({"PNG", "JPEG"})
 _LIGHT_BACKGROUND_THRESHOLD = 127
 _INK_FRACTION = 0.2
-_MARGIN_FRACTION = 1 / 6
+# Empirically tuned on rendered sklearn digits: larger margins hurt accuracy because the
+# training digits fill almost the whole 8x8 frame.
+_MARGIN_FRACTION = 0.02
 
 
 class PillowPreprocessor(ImagePreprocessor):
@@ -104,7 +106,7 @@ class PillowPreprocessor(ImagePreprocessor):
     def _pad_to_square(cropped: NDArray[np.uint8]) -> NDArray[np.uint8]:
         height, width = cropped.shape
         size = max(height, width)
-        margin = max(1, round(size * _MARGIN_FRACTION))
+        margin = round(size * _MARGIN_FRACTION)
         canvas = np.zeros((size + 2 * margin, size + 2 * margin), dtype=np.uint8)
         top = margin + (size - height) // 2
         left = margin + (size - width) // 2
@@ -112,7 +114,7 @@ class PillowPreprocessor(ImagePreprocessor):
         return canvas
 
     def _downscale(self, squared: NDArray[np.uint8]) -> NDArray[np.float64]:
-        small = Image.fromarray(squared).resize((self._side, self._side), Image.Resampling.BOX)
+        small = Image.fromarray(squared).resize((self._side, self._side), Image.Resampling.LANCZOS)
         arr = np.asarray(small, dtype=np.float64)
         peak = arr.max()
         if peak <= 0:
