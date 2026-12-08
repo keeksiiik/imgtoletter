@@ -145,3 +145,38 @@ def test_blank_photo_is_rejected() -> None:
     blank = Image.new("RGB", (1600, 1200), (210, 210, 210))
     with pytest.raises(EmptyImageError):
         pre.to_features(_png(blank, "JPEG"))
+
+
+def _photo_with(*, frame: bool = False, specks: bool = False, stroke: int = 40) -> bytes:
+    img = Image.new("RGB", (2400, 1800), (215, 215, 215))
+    draw = ImageDraw.Draw(img)
+    if frame:
+        draw.rectangle((0, 0, 2399, 1799), outline=(30, 30, 30), width=200)
+    draw.line([(1000, 500), (1000, 1300), (1500, 1300)], fill=(30, 30, 30), width=stroke)
+    if specks:
+        for x, y in ((300, 400), (2000, 300), (400, 1400), (1900, 1500), (1200, 350)):
+            draw.ellipse((x, y, x + 12, y + 12), fill=(60, 60, 60))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=80)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"frame": True}, {"specks": True}, {"stroke": 6}], ids=["frame", "specks", "thin"]
+)
+def test_photo_artifacts_do_not_change_the_symbol(kwargs: dict[str, bool | int]) -> None:
+    pre = PillowPreprocessor(side=16, max_value=255.0, max_bytes=10_000_000, max_pixels=50_000_000)
+    reference = pre.to_features(_photo_with())
+    result = pre.to_features(_photo_with(**kwargs))
+    assert np.corrcoef(reference, result)[0, 1] > 0.85
+
+
+def test_light_stroke_on_dark_photo_is_recognised_as_stroke() -> None:
+    pre = PillowPreprocessor(side=16, max_value=255.0, max_bytes=10_000_000, max_pixels=50_000_000)
+    img = Image.new("RGB", (2400, 1800), (40, 40, 40))
+    ImageDraw.Draw(img).line(
+        [(1000, 500), (1000, 1300), (1500, 1300)], fill=(230, 230, 230), width=40
+    )
+    reference = pre.to_features(_photo_with())
+    result = pre.to_features(_png(img, "JPEG"))
+    assert np.corrcoef(reference, result)[0, 1] > 0.85
