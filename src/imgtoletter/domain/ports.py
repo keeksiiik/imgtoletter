@@ -5,6 +5,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from imgtoletter.domain.models import ModelInfo
+
 
 class ImagePreprocessor(Protocol):
     """Turns raw image bytes into a model-ready feature vector."""
@@ -21,5 +23,25 @@ class ImagePreprocessor(Protocol):
         Raises:
             InvalidImageError: If the payload cannot be decoded or is not allowed.
             EmptyImageError: If the image has no visible strokes.
+        """
+        ...
+
+
+class Classifier(Protocol):
+    """Predicts class probabilities for feature vectors."""
+
+    @property
+    def info(self) -> ModelInfo:
+        """Metadata of the underlying model."""
+        ...
+
+    def predict_proba(self, features: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return class probabilities.
+
+        Args:
+            features: Array of shape ``(n_samples, n_features)``.
+
+        Returns:
+            Array of shape ``(n_samples, n_classes)`` whose rows sum to one.
         """
         ...
