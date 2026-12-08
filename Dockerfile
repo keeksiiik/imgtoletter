@@ -7,6 +7,7 @@ COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
 RUN uv sync --frozen --no-dev
+RUN .venv/bin/imgtoletter train --output /app/models/model.joblib
 
 FROM python:3.12-slim
 RUN useradd --create-home app

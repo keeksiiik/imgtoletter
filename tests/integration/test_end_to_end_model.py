@@ -17,7 +17,7 @@ from tests.conftest import digit_png
 def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
     features, labels = load_digits_dataset()
     result = train_model(
-        features, labels, param_grid={"svc__C": [10.0], "svc__gamma": [1e-3]}, cv=2
+        features, labels, param_grid={"svc__C": [10.0], "svc__gamma": ["scale"]}, cv=2
     )
     path = tmp_path_factory.mktemp("model") / "model.joblib"
     save_model(result.pipeline, result.info, path)

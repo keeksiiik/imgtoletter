@@ -15,6 +15,7 @@ from imgtoletter.adapters.preprocessing.pillow_preprocessor import PillowPreproc
 from imgtoletter.api.errors import register_error_handlers
 from imgtoletter.api.health import router as health_router
 from imgtoletter.api.routes import router as api_router
+from imgtoletter.api.ui import router as ui_router
 from imgtoletter.application.predict import PredictUseCase
 from imgtoletter.config import Settings
 from imgtoletter.domain.errors import ModelNotLoadedError
@@ -88,4 +89,5 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(api_router)
+    app.include_router(ui_router)
     return app

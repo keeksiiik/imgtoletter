@@ -113,3 +113,11 @@ def test_without_model_service_degrades_to_503(client_no_model: TestClient) -> N
     assert client_no_model.get("/health/ready").status_code == 503
     assert client_no_model.get("/api/v1/model").status_code == 503
     assert _upload(client_no_model, _stroke_png()).status_code == 503  # type: ignore[attr-defined]
+
+
+def test_index_page_served(client: TestClient) -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert '<canvas id="pad"' in response.text
+    assert "/api/v1/predict/canvas" in response.text
