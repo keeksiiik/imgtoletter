@@ -17,3 +17,15 @@ class ModelInfo:
     classes: tuple[int, ...]
     sklearn_version: str
     best_params: dict[str, str | float]
+
+
+@dataclass(frozen=True, slots=True)
+class Prediction:
+    """Result of classifying one image."""
+
+    label: int
+    confidence: float
+    probabilities: tuple[float, ...]
+    uncertain: bool
+    model_version: str
+    image_sha256: str
