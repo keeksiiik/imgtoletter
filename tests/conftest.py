@@ -12,7 +12,7 @@ from imgtoletter.domain.models import Candidate, ModelInfo, Prediction
 
 
 def make_prediction(
-    label: str = "3", confidence: float = 0.9, sha: str = "a" * 64, mode: str = "digits"
+    label: str = "3", confidence: float = 0.9, sha: str = "a" * 64, mode: str = "all"
 ) -> Prediction:
     return Prediction(
         label=label,
@@ -25,8 +25,8 @@ def make_prediction(
     )
 
 
-def make_info(version: str = "test-1", mode: str = "digits") -> ModelInfo:
-    classes = tuple("0123456789") if mode == "digits" else tuple("АБВГДЕЖЗИЙ")
+def make_info(version: str = "test-1", mode: str = "all") -> ModelInfo:
+    classes = tuple("0123456789") if mode in {"digits", "all"} else tuple("АБВГДЕЖЗИЙ")
     return ModelInfo(
         version=version,
         mode=mode,
@@ -44,7 +44,7 @@ def make_info(version: str = "test-1", mode: str = "digits") -> ModelInfo:
 class StubClassifier:
     """Always predicts ``label`` with the given confidence."""
 
-    def __init__(self, label: str = "7", confidence: float = 0.9, mode: str = "digits") -> None:
+    def __init__(self, label: str = "7", confidence: float = 0.9, mode: str = "all") -> None:
         self.info = make_info(mode=mode)
         self._index = self.info.classes.index(label)
         self._confidence = confidence

@@ -28,7 +28,7 @@ def _data_url(raw: bytes) -> str:
 def client(stub: StubClassifier, tmp_path: Path) -> Iterator[TestClient]:
     settings = Settings(model_dir=tmp_path / "none", max_upload_bytes=50_000)
     with TestClient(
-        create_app(settings, {"digits": stub, "letters": StubClassifier("Ж", 0.8, "letters")})
+        create_app(settings, {"all": stub, "letters": StubClassifier("Ж", 0.8, "letters")})
     ) as c:
         yield c
 
@@ -51,7 +51,7 @@ def test_predict_upload(client: TestClient) -> None:
     assert body["model_version"] == "test-1"
     assert len(body["candidates"]) == 3
     assert body["candidates"][0] == {"label": "7", "probability": pytest.approx(0.9)}
-    assert body["mode"] == "digits"
+    assert body["mode"] == "all"
     assert body["uncertain"] is False
 
 
@@ -105,7 +105,7 @@ def test_model_endpoint(client: TestClient) -> None:
     body = client.get("/api/v1/model").json()
     assert body["version"] == "test-1"
     assert body["classes"] == list("0123456789")
-    assert body["mode"] == "digits"
+    assert body["mode"] == "all"
 
 
 def test_ready_and_live(client: TestClient) -> None:
@@ -156,7 +156,7 @@ def test_unknown_mode_is_validation_error(client: TestClient) -> None:
 
 def test_modes_endpoint_and_model_per_mode(client: TestClient) -> None:
     modes = {m["name"]: m for m in client.get("/api/v1/modes").json()}
-    assert modes["digits"]["loaded"]
+    assert modes["all"]["loaded"]
     assert modes["letters"]["loaded"]
     letters = client.get("/api/v1/model", params={"mode": "letters"}).json()
     assert letters["mode"] == "letters"
@@ -165,10 +165,10 @@ def test_modes_endpoint_and_model_per_mode(client: TestClient) -> None:
 
 def test_only_loaded_modes_are_served(stub: StubClassifier, tmp_path: Path) -> None:
     settings = Settings(model_dir=tmp_path / "none")
-    with TestClient(create_app(settings, {"digits": stub})) as c:
+    with TestClient(create_app(settings, {"all": stub})) as c:
         modes = {m["name"]: m["loaded"] for m in c.get("/api/v1/modes").json()}
-        assert modes == {"digits": True, "letters": False}
-        assert c.get("/health/ready").json()["modes"] == "digits"
+        assert modes == {"all": True, "digits": False, "letters": False}
+        assert c.get("/health/ready").json()["modes"] == "all"
         r = c.post(
             "/api/v1/predict?mode=letters", files={"file": ("d.png", _stroke_png(), "image/png")}
         )

@@ -24,11 +24,16 @@ DEFAULT_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
     "svc__C": [1.0, 10.0, 100.0],
     "svc__gamma": ["scale", 1e-3, 1e-2],
 }
-# Letters have 33 classes and ~15k samples, so the search is kept small.
+# Letter modes have 33-53 classes and 15-25k samples, so the search is kept small.
 LETTERS_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
     "svc__C": [3.0, 10.0, 30.0],
     "svc__gamma": ["scale"],
 }
+ALL_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
+    "svc__C": [3.0, 10.0],
+    "svc__gamma": ["scale"],
+}
+_GRIDS = {"digits": DEFAULT_PARAM_GRID, "letters": LETTERS_PARAM_GRID, "all": ALL_PARAM_GRID}
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,8 +91,7 @@ def train_model(
     groups = np.arange(len(y_train), dtype=np.int64)
     if do_augment:
         x_train, y_train, groups = augment_images(x_train, y_train)
-    default_grid = DEFAULT_PARAM_GRID if mode is DIGITS else LETTERS_PARAM_GRID
-    grid = dict(param_grid or default_grid)
+    grid = dict(param_grid or _GRIDS.get(mode.name, LETTERS_PARAM_GRID))
     search = GridSearchCV(_pipeline(probability=False), grid, cv=GroupKFold(cv), n_jobs=-1)
     search.fit(x_train, y_train, groups=groups)
     best = {str(k): v for k, v in search.best_params_.items()}

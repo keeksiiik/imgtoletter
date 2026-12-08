@@ -9,27 +9,28 @@
 - [DEFENSE.md](docs/DEFENSE.md) — план презентации и вопросы к защите
 
 ## Возможности
-- Два режима: **цифры** (0–9) и **русские буквы** (33 заглавные, режим `letters`). Режимы независимы, у каждого своя модель.
+- Основной режим `all` (по умолчанию): **одна модель на всё** — цифры 0–9 и русские буквы, заглавные и строчные (53 класса). Внешне похожие пары регистров (О/о, С/с, К/к и др.) объединены в один класс. Дополнительно остались специализированные режимы `digits` (только цифры) и `letters` (только заглавные буквы, CoMNIST).
 - Страница `/` с canvas: выберите режим, нарисуйте символ и получите результат с топ-3 вероятностей.
 - REST API: `POST /api/v1/predict?mode=digits|letters` (файл PNG/JPEG), `POST /api/v1/predict/canvas?mode=...` (data URL), `GET /api/v1/modes`, `GET /api/v1/model?mode=...`, `GET /api/v1/history`, `GET /health/live`, `GET /health/ready`. Документация OpenAPI: `/docs`.
 - Ошибки в формате `application/problem+json` (413, 415, 422, 503).
-- Модель: `StandardScaler` + `SVC(rbf)`, подбор параметров GridSearchCV. Точность на отложенной выборке: цифры (sklearn digits, с аугментацией) 99.4%, буквы (CoMNIST) 92.7%.
+- Модель: `StandardScaler` + `SVC(rbf)`, подбор параметров GridSearchCV. Точность на отложенной выборке: `all` 89.5% (macro-F1 0.893), `digits` 99.4%, `letters` 92.7%.
 
 ## Быстрый старт (Docker)
 ```bash
 docker compose up --build
 open http://localhost:8000
 ```
-Образ при сборке обучает обе модели (буквы: скачивание датасета CoMNIST с проверкой SHA-256, сборка занимает несколько минут); compose поднимает PostgreSQL, применяет миграции и включает историю.
+Образ при сборке обучает модель `all` по готовому набору `data/charset.npz` из репозитория (сборка занимает ~4–5 минут); compose поднимает PostgreSQL, применяет миграции и включает историю.
 
 ## Локальная разработка
 Нужны Python 3.12+ и [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
-uv run imgtoletter train digits             # -> models/digits.joblib (секунды)
-uv run imgtoletter train letters            # -> models/letters.joblib (скачает CoMNIST, ~2 мин)
-uv run imgtoletter train all                # обе модели
-# или с локальным архивом: imgtoletter train letters --data Cyrillic.zip
+uv run imgtoletter train                    # режим all -> models/all.joblib (~4 мин, данные data/charset.npz)
+uv run imgtoletter train digits             # необязательно: только цифры (секунды)
+uv run imgtoletter train letters            # необязательно: только заглавные буквы (скачает CoMNIST)
+uv run imgtoletter train everything         # все три модели
+# пересобрать набор: imgtoletter build-dataset --cmnist-dir <клон cmnist> --comnist-zip Cyrillic.zip --mnist-dir <MNIST PNG>
 uv run uvicorn imgtoletter.api.app:create_app --factory --reload
 ```
 Проверки (те же, что в CI):
@@ -42,7 +43,7 @@ uv run pytest            # покрытие не ниже 80%; тесты с Pos
 
 ## Примеры
 ```bash
-curl -F file=@digit.png http://localhost:8000/api/v1/predict
+curl -F file=@symbol.png http://localhost:8000/api/v1/predict
 curl -F file=@letter.png 'http://localhost:8000/api/v1/predict?mode=letters'
 curl http://localhost:8000/api/v1/model
 curl 'http://localhost:8000/api/v1/history?limit=10'
@@ -51,8 +52,8 @@ curl 'http://localhost:8000/api/v1/history?limit=10'
 ## Настройки (переменные окружения, префикс `IMGTOLETTER_`)
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `MODEL_DIR` | `models` | каталог моделей (`digits.joblib`, `letters.joblib`) |
-| `DATA_DIR` | `data` | куда скачивается архив CoMNIST при обучении букв |
+| `MODEL_DIR` | `models` | каталог моделей (`all.joblib`, `digits.joblib`, `letters.joblib`) |
+| `DATA_DIR` | `data` | каталог данных (`charset.npz`, архив CoMNIST для режима `letters`) |
 | `DATABASE_URL` | `postgresql+asyncpg://imgtoletter:imgtoletter@localhost:5432/imgtoletter` | БД истории |
 | `HISTORY_ENABLED` | `false` | включить историю |
 | `MAX_UPLOAD_BYTES` | `1048576` | лимит размера файла |
@@ -73,7 +74,12 @@ docs/            # TASK, DESIGN, REPORT, DEFENSE
 ```
 
 ## Ограничения
-Цифры 0–9 и только заглавные русские буквы; строчных букв и других алфавитов нет. Цифры обучены на небольшом датасете digits (8×8), на живом почерке точность заметно ниже, чем на тесте (см. REPORT.md).
+Только цифры и русские буквы. Объединены регистры похожих букв (О/о, С/с и др.: модель не отличает заглавную от строчной), также неизбежно путаются О и 0, а простая «1» похожа на «У/у» (в таких случаях ставится флаг низкой уверенности). Обучающие данные — смесь печатных и курсивных образцов, на другом почерке точность может быть ниже (см. REPORT.md).
 
 ## Данные и лицензии
-Буквы обучаются на датасете [CoMNIST](https://github.com/GregVial/CoMNIST) (Gregory Vial, краудсорсинг, лицензия CC BY-SA 4.0). Архив скачивается при обучении и не хранится в репозитории; фиксируется коммит и проверяется SHA-256. Обученная модель букв является производной от этих данных.
+Набор `data/charset.npz` (в репозитории, 23 400 уменьшенных образцов 16×16) собран из:
+- [MNIST](http://yann.lecun.com/exdb/mnist/) — цифры (Y. LeCun, C. Cortes, C. Burges; CC BY-SA 3.0);
+- [Cyrillic-MNIST](https://github.com/bolattleubayev/cmnist) — курсивные русские буквы обоих регистров (Tleubayev и др., LREC 2022); явная лицензия в репозитории не указана, используется в учебных целях с указанием авторства;
+- [CoMNIST](https://github.com/GregVial/CoMNIST) — заглавные буквы (Gregory Vial, CC BY-SA 4.0). Для режима `letters` архив скачивается при обучении с проверкой SHA-256.
+
+Обученные модели являются производными от этих данных; при распространении нужна атрибуция.

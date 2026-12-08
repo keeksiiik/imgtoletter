@@ -20,8 +20,8 @@
 </head>
 <body>
 <h1>Распознавание рукописного ввода</h1>
-<fieldset id="modes"><legend>Что рисуем</legend></fieldset>
-<p id="hint">Нарисуйте символ крупно, одним цветом, по центру поля.</p>
+<fieldset id="modes"><legend>Режим</legend></fieldset>
+<p id="hint">Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля.</p>
 <canvas id="pad" width="280" height="280"></canvas>
 <div>
   <button id="go">Распознать</button>
@@ -35,10 +35,11 @@ const result = document.getElementById("result");
 const modesBox = document.getElementById("modes");
 const hint = document.getElementById("hint");
 const HINTS = {
+  all: "Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля.",
   digits: "Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.",
   letters: "Нарисуйте заглавную русскую букву крупно, одним цветом, по центру поля.",
 };
-let mode = "digits";
+let mode = "all";
 let drawing = false;
 
 function reset() {
@@ -87,16 +88,18 @@ function setMode(name) {
 async function loadModes() {
   try {
     const modes = await (await fetch("/api/v1/modes")).json();
-    for (const m of modes) {
+    const loaded = modes.filter((m) => m.loaded);
+    if (loaded.length > 0 && !loaded.some((m) => m.name === mode)) setMode(loaded[0].name);
+    if (loaded.length <= 1) { modesBox.style.display = "none"; return; }
+    for (const m of loaded) {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
       input.name = "mode";
       input.value = m.name;
-      input.disabled = !m.loaded;
       input.checked = m.name === mode;
       input.addEventListener("change", () => setMode(m.name));
-      label.append(input, " " + m.title + (m.loaded ? "" : " (модель не загружена)"));
+      label.append(input, " " + m.title + "");
       modesBox.append(label);
     }
   } catch (err) {

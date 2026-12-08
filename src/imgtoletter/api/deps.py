@@ -17,11 +17,11 @@ def get_settings(request: Request) -> Settings:
     return settings
 
 
-ModeName = Literal["digits", "letters"]
+ModeName = Literal["all", "digits", "letters"]
 ModeQuery = Annotated[ModeName, Query(description="Recognition mode")]
 
 
-def get_predict_use_case(request: Request, mode: ModeQuery = "digits") -> PredictUseCase:
+def get_predict_use_case(request: Request, mode: ModeQuery = "all") -> PredictUseCase:
     """Return the predict use case of a mode or fail if its model is not loaded."""
     use_case: PredictUseCase | None = request.app.state.predict_use_cases.get(mode)
     if use_case is None:
@@ -29,7 +29,7 @@ def get_predict_use_case(request: Request, mode: ModeQuery = "digits") -> Predic
     return use_case
 
 
-def get_model_info(request: Request, mode: ModeQuery = "digits") -> ModelInfo:
+def get_model_info(request: Request, mode: ModeQuery = "all") -> ModelInfo:
     """Return the metadata of a mode's model or fail if it is not loaded."""
     info: ModelInfo | None = request.app.state.model_infos.get(mode)
     if info is None:
