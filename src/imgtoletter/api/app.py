@@ -63,6 +63,7 @@ def _wire(
                 side=MODES[name].side,
                 max_value=MODES[name].max_value,
                 max_bytes=settings.max_upload_bytes,
+                max_pixels=settings.max_image_pixels,
             ),
             clf,
             settings.confidence_threshold,

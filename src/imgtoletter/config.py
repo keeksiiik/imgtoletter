@@ -13,7 +13,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://imgtoletter:imgtoletter@localhost:5432/imgtoletter"
     model_dir: Path = Path("models")
     data_dir: Path = Path("data")
-    max_upload_bytes: int = 1_048_576
+    max_upload_bytes: int = 10_485_760  # phone photos are several MB
+    max_image_pixels: int = 50_000_000
     confidence_threshold: float = 0.5
     log_level: str = "INFO"
     history_enabled: bool = False

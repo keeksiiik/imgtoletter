@@ -104,3 +104,44 @@ def test_custom_output_size() -> None:
     features = PillowPreprocessor(side=28, max_value=255.0).to_features(_png(_drawn()))
     assert features.shape == (784,)
     assert features.max() == pytest.approx(255.0)
+
+
+def _photo(*, shadow: bool, noise: bool, orientation: int | None = None) -> bytes:
+    """A large JPEG 'photo': dark L-shaped stroke on uneven, noisy paper."""
+    rng = np.random.default_rng(0)
+    width, height = 2400, 1800
+    paper = np.full((height, width), 220.0)
+    if shadow:
+        paper = np.linspace(150, 235, width)[None, :] * np.ones((height, 1))
+    if noise:
+        paper = paper + rng.normal(0, 8, (height, width))
+    img = Image.fromarray(np.clip(paper, 0, 255).astype(np.uint8))
+    draw = ImageDraw.Draw(img)
+    draw.line([(1000, 500), (1000, 1300), (1500, 1300)], fill=30, width=40)
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    if orientation is not None:
+        exif[0x0112] = orientation
+    img.convert("RGB").save(buf, format="JPEG", quality=85, exif=exif)
+    return buf.getvalue()
+
+
+def test_photo_with_shadow_and_noise_matches_clean_drawing() -> None:
+    pre = PillowPreprocessor(side=16, max_value=255.0, max_bytes=10_000_000, max_pixels=50_000_000)
+    clean = pre.to_features(_photo(shadow=False, noise=False))
+    messy = pre.to_features(_photo(shadow=True, noise=True))
+    assert np.corrcoef(clean, messy)[0, 1] > 0.9
+
+
+def test_photo_exif_rotation_is_applied() -> None:
+    pre = PillowPreprocessor(side=16, max_value=255.0, max_bytes=10_000_000, max_pixels=50_000_000)
+    upright = pre.to_features(_photo(shadow=False, noise=False))
+    rotated = pre.to_features(_photo(shadow=False, noise=False, orientation=6))
+    assert not np.allclose(upright, rotated, atol=20)
+
+
+def test_blank_photo_is_rejected() -> None:
+    pre = PillowPreprocessor(max_bytes=10_000_000, max_pixels=50_000_000)
+    blank = Image.new("RGB", (1600, 1200), (210, 210, 210))
+    with pytest.raises(EmptyImageError):
+        pre.to_features(_png(blank, "JPEG"))

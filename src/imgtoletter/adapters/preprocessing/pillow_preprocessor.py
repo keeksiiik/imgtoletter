@@ -6,7 +6,13 @@ from typing import override
 
 import numpy as np
 from numpy.typing import NDArray
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
+from scipy.ndimage import (
+    gaussian_filter,
+    grey_dilation,
+    median_filter,
+    minimum_filter,
+)
 
 from imgtoletter.domain.errors import (
     EmptyImageError,
@@ -24,6 +30,11 @@ _INK_FRACTION = 0.2
 # Empirically tuned on rendered sklearn digits: larger margins hurt accuracy because the
 # training digits fill almost the whole 8x8 frame.
 _MARGIN_FRACTION = 0.02
+# Photos (camera JPEGs, large images) get extra cleaning; canvas drawings are left as is.
+_PHOTO_MIN_SIDE = 400
+_PHOTO_WORK_SIDE = 640
+_PHOTO_INK_FRACTION = 0.35
+_PHOTO_STROKE_FRACTION = 0.04
 
 
 class PillowPreprocessor(ImagePreprocessor):
@@ -32,6 +43,8 @@ class PillowPreprocessor(ImagePreprocessor):
     Pipeline: decode and validate, flatten alpha onto white, grayscale, invert if the
     background is light, crop to the stroke bounding box, pad to a centred square with a
     margin, downscale to ``side x side`` and rescale intensities to ``0..max_value``.
+    Photographs (JPEG or large images) additionally get EXIF rotation, downscaling,
+    background flattening (shadows, paper texture), denoising and stroke thickening.
     """
 
     def __init__(
@@ -59,13 +72,17 @@ class PillowPreprocessor(ImagePreprocessor):
 
     @override
     def to_features(self, raw: bytes) -> NDArray[np.float64]:
-        gray = self._decode_gray(raw)
+        gray, is_photo = self._decode_gray(raw)
         ink = self._ink_on_dark(gray)
-        cropped = self._crop_to_strokes(ink)
+        if is_photo:
+            ink = self._clean_photo(ink)
+        cropped = self._crop_to_strokes(ink, _PHOTO_INK_FRACTION if is_photo else _INK_FRACTION)
+        if is_photo:
+            cropped = self._thicken(cropped)
         squared = self._pad_to_square(cropped)
         return self._downscale(squared)
 
-    def _decode_gray(self, raw: bytes) -> NDArray[np.uint8]:
+    def _decode_gray(self, raw: bytes) -> tuple[NDArray[np.uint8], bool]:
         if len(raw) > self._max_bytes:
             raise ImageTooLargeError(f"payload larger than {self._max_bytes} bytes")
         try:
@@ -74,13 +91,40 @@ class PillowPreprocessor(ImagePreprocessor):
                     raise UnsupportedImageFormatError(f"unsupported format: {img.format}")
                 if img.width * img.height > self._max_pixels:
                     raise ImageTooLargeError("image resolution too large")
+                is_photo = img.format == "JPEG" or max(img.size) > _PHOTO_MIN_SIDE
+                if is_photo:
+                    img.draft("RGB", (_PHOTO_WORK_SIDE * 2, _PHOTO_WORK_SIDE * 2))
                 img.load()
-                rgba = img.convert("RGBA")
+                work: Image.Image = img
+                if is_photo:
+                    work = ImageOps.exif_transpose(img)
+                    work.thumbnail((_PHOTO_WORK_SIDE, _PHOTO_WORK_SIDE), Image.Resampling.LANCZOS)
+                rgba = work.convert("RGBA")
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
             logger.warning("could not decode image: %s", exc)
             raise InvalidImageError("payload is not a valid image") from exc
         background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        return np.asarray(Image.alpha_composite(background, rgba).convert("L"), dtype=np.uint8)
+        flat = Image.alpha_composite(background, rgba).convert("L")
+        return np.asarray(flat, dtype=np.uint8), is_photo
+
+    @staticmethod
+    def _clean_photo(ink: NDArray[np.uint8]) -> NDArray[np.uint8]:
+        """Remove uneven lighting and speckle from a photo (strokes bright on dark)."""
+        size = max(ink.shape)
+        smooth = median_filter(ink, size=3)
+        background = gaussian_filter(
+            minimum_filter(smooth, size=max(3, size // 12)).astype(np.float64), size / 30
+        )
+        flat = np.clip(smooth.astype(np.float64) - background, 0, 255)
+        return np.asarray(flat, dtype=np.uint8)
+
+    @staticmethod
+    def _thicken(cropped: NDArray[np.uint8]) -> NDArray[np.uint8]:
+        """Thicken thin pen strokes so they resemble the training data."""
+        width = round(max(cropped.shape) * _PHOTO_STROKE_FRACTION)
+        if width < 2:
+            return cropped
+        return np.asarray(grey_dilation(cropped, size=(width, width)), dtype=np.uint8)
 
     @staticmethod
     def _ink_on_dark(gray: NDArray[np.uint8]) -> NDArray[np.uint8]:
@@ -91,13 +135,15 @@ class PillowPreprocessor(ImagePreprocessor):
         return gray
 
     @staticmethod
-    def _crop_to_strokes(ink: NDArray[np.uint8]) -> NDArray[np.uint8]:
+    def _crop_to_strokes(
+        ink: NDArray[np.uint8], ink_fraction: float = _INK_FRACTION
+    ) -> NDArray[np.uint8]:
         background = int(np.median(ink))
         contrast = ink.astype(np.int16) - background
         peak = int(contrast.max())
         if peak <= 0:
             raise EmptyImageError("no strokes found")
-        rows, cols = np.nonzero(contrast > peak * _INK_FRACTION)
+        rows, cols = np.nonzero(contrast > peak * ink_fraction)
         if rows.size == 0:
             raise EmptyImageError("no strokes found")
         cropped = np.clip(contrast, 0, None)[
