@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from imgtoletter.api.schemas import Problem
 from imgtoletter.domain.errors import (
     EmptyImageError,
+    HistoryUnavailableError,
     ImageTooLargeError,
     ImgToLetterError,
     InvalidImageError,
@@ -19,6 +20,7 @@ _STATUS: tuple[tuple[type[ImgToLetterError], int, str], ...] = (
     (EmptyImageError, 422, "Empty image"),
     (InvalidImageError, 422, "Invalid image"),
     (ModelNotLoadedError, 503, "Model not available"),
+    (HistoryUnavailableError, 503, "History not available"),
 )
 
 

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,3 +30,12 @@ class Prediction:
     uncertain: bool
     model_version: str
     image_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryRecord:
+    """A stored prediction."""
+
+    id: UUID
+    created_at: datetime
+    prediction: Prediction

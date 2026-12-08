@@ -15,3 +15,4 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 1_048_576
     confidence_threshold: float = 0.5
     log_level: str = "INFO"
+    history_enabled: bool = False

@@ -1,4 +1,5 @@
 import io
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 import numpy as np
@@ -6,7 +7,19 @@ import pytest
 from numpy.typing import NDArray
 from PIL import Image
 
-from imgtoletter.domain.models import ModelInfo
+from imgtoletter.adapters.persistence.repository import SqlAlchemyHistoryRepository
+from imgtoletter.domain.models import ModelInfo, Prediction
+
+
+def make_prediction(label: int = 3, confidence: float = 0.9, sha: str = "a" * 64) -> Prediction:
+    return Prediction(
+        label=label,
+        confidence=confidence,
+        probabilities=tuple([0.1] * 10),
+        uncertain=False,
+        model_version="test-1",
+        image_sha256=sha,
+    )
 
 
 def make_info(version: str = "test-1") -> ModelInfo:
@@ -49,3 +62,20 @@ def digit_png(pixels: NDArray[np.float64], size: int = 64) -> bytes:
 @pytest.fixture
 def stub() -> StubClassifier:
     return StubClassifier()
+
+
+@pytest.fixture
+async def history_repo(tmp_path: object) -> AsyncIterator[SqlAlchemyHistoryRepository]:
+    """History repository on a temporary SQLite file (schema from ORM metadata)."""
+    from pathlib import Path
+
+    from imgtoletter.adapters.persistence.models import Base
+    from imgtoletter.adapters.persistence.repository import SqlAlchemyHistoryRepository
+    from imgtoletter.adapters.persistence.session import create_engine_and_factory
+
+    assert isinstance(tmp_path, Path)
+    engine, factory = create_engine_and_factory(f"sqlite+aiosqlite:///{tmp_path / 'h.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield SqlAlchemyHistoryRepository(factory)
+    await engine.dispose()

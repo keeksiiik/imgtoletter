@@ -6,6 +6,7 @@ import logging
 
 import numpy as np
 
+from imgtoletter.domain.errors import HistoryUnavailableError
 from imgtoletter.domain.models import Prediction
 from imgtoletter.domain.ports import Classifier, HistoryRepository, ImagePreprocessor
 
@@ -28,7 +29,7 @@ class PredictUseCase:
             preprocessor: Converts raw image bytes to features.
             classifier: Produces class probabilities.
             confidence_threshold: Below this confidence a result is flagged uncertain.
-            history: Optional repository the predictions are written to.
+            history: Optional repository the predictions are written to (best effort).
         """
         self._preprocessor = preprocessor
         self._classifier = classifier
@@ -51,7 +52,10 @@ class PredictUseCase:
         """
         prediction = await asyncio.to_thread(self._predict, raw)
         if self._history is not None:
-            await self._history.add(prediction)
+            try:
+                await self._history.add(prediction)
+            except HistoryUnavailableError:
+                logger.warning("could not store prediction in history", exc_info=True)
         return prediction
 
     def _predict(self, raw: bytes) -> Prediction:

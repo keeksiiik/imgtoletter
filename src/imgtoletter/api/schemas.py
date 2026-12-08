@@ -1,6 +1,7 @@
 """Pydantic request/response schemas."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -40,3 +41,24 @@ class Problem(BaseModel):
     title: str
     status: int
     detail: str
+
+
+class HistoryItemOut(BaseModel):
+    """One stored prediction."""
+
+    id: UUID
+    created_at: datetime
+    label: int
+    confidence: float
+    uncertain: bool
+    image_sha256: str
+    model_version: str
+
+
+class HistoryPage(BaseModel):
+    """Page of history items, newest first."""
+
+    items: list[HistoryItemOut]
+    total: int
+    limit: int
+    offset: int

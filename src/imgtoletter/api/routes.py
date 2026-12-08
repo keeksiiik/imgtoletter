@@ -4,10 +4,16 @@ import base64
 import binascii
 from typing import Annotated
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Query, UploadFile
 
-from imgtoletter.api.deps import ModelInfoDep, PredictDep, SettingsDep
-from imgtoletter.api.schemas import CanvasIn, ModelInfoOut, PredictionOut
+from imgtoletter.api.deps import HistoryDep, ModelInfoDep, PredictDep, SettingsDep
+from imgtoletter.api.schemas import (
+    CanvasIn,
+    HistoryItemOut,
+    HistoryPage,
+    ModelInfoOut,
+    PredictionOut,
+)
 from imgtoletter.domain.errors import ImageTooLargeError, InvalidImageError
 from imgtoletter.domain.models import Prediction
 
@@ -71,4 +77,31 @@ async def model(info: ModelInfoDep) -> ModelInfoOut:
         macro_f1=info.macro_f1,
         n_features=info.n_features,
         classes=list(info.classes),
+    )
+
+
+@router.get("/history")
+async def history(
+    repo: HistoryDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> HistoryPage:
+    """Return past predictions, newest first."""
+    records = await repo.list(limit, offset)
+    return HistoryPage(
+        items=[
+            HistoryItemOut(
+                id=r.id,
+                created_at=r.created_at,
+                label=r.prediction.label,
+                confidence=r.prediction.confidence,
+                uncertain=r.prediction.uncertain,
+                image_sha256=r.prediction.image_sha256,
+                model_version=r.prediction.model_version,
+            )
+            for r in records
+        ],
+        total=await repo.count(),
+        limit=limit,
+        offset=offset,
     )
