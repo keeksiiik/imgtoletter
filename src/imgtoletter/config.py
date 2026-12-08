@@ -16,3 +16,4 @@ class Settings(BaseSettings):
     confidence_threshold: float = 0.5
     log_level: str = "INFO"
     history_enabled: bool = False
+    otel_enabled: bool = False

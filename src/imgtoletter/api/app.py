@@ -5,6 +5,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from opentelemetry.sdk.trace.export import SpanExporter
+from opentelemetry.trace import Tracer
 
 from imgtoletter import __version__
 from imgtoletter.adapters.ml.model_store import load_model
@@ -21,6 +23,7 @@ from imgtoletter.config import Settings
 from imgtoletter.domain.errors import ModelNotLoadedError
 from imgtoletter.domain.ports import Classifier, HistoryRepository
 from imgtoletter.logging import configure_logging
+from imgtoletter.telemetry import setup_tracing, shutdown_tracing
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +33,7 @@ def _wire(
     settings: Settings,
     classifier: Classifier | None,
     history: HistoryRepository | None,
+    tracer: Tracer | None,
 ) -> None:
     """Build the object graph (composition root) and store it on ``app.state``."""
     if classifier is None:
@@ -51,6 +55,7 @@ def _wire(
             classifier,
             settings.confidence_threshold,
             history,
+            tracer,
         )
         if classifier
         else None
@@ -61,6 +66,7 @@ def create_app(
     settings: Settings | None = None,
     classifier: Classifier | None = None,
     history: HistoryRepository | None = None,
+    span_exporter: SpanExporter | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -70,6 +76,7 @@ def create_app(
             is loaded from ``settings.model_path`` at startup.
         history: Optional history repository (used by tests); otherwise created from
             ``settings`` when ``history_enabled`` is true.
+        span_exporter: Optional OpenTelemetry exporter (tests); implies tracing is enabled.
 
     Returns:
         Configured FastAPI instance.
@@ -79,12 +86,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        _wire(app, settings, classifier, history)
+        _wire(app, settings, classifier, history, tracer)
         yield
+        if provider is not None:
+            shutdown_tracing(app, provider)
         if app.state.engine is not None:
             await app.state.engine.dispose()
 
     app = FastAPI(title="imgtoletter", version=__version__, lifespan=lifespan)
+    provider = setup_tracing(app, span_exporter) if settings.otel_enabled or span_exporter else None
+    tracer = provider.get_tracer("imgtoletter") if provider else None
     app.state.settings = settings
     register_error_handlers(app)
     app.include_router(health_router)
