@@ -5,6 +5,8 @@ import hashlib
 import logging
 
 import numpy as np
+from opentelemetry import trace
+from opentelemetry.trace import Tracer
 
 from imgtoletter.domain.errors import HistoryUnavailableError
 from imgtoletter.domain.models import Prediction
@@ -22,6 +24,7 @@ class PredictUseCase:
         classifier: Classifier,
         confidence_threshold: float,
         history: HistoryRepository | None = None,
+        tracer: Tracer | None = None,
     ) -> None:
         """Create the use case.
 
@@ -30,11 +33,13 @@ class PredictUseCase:
             classifier: Produces class probabilities.
             confidence_threshold: Below this confidence a result is flagged uncertain.
             history: Optional repository the predictions are written to (best effort).
+            tracer: Optional OpenTelemetry tracer; a no-op tracer by default.
         """
         self._preprocessor = preprocessor
         self._classifier = classifier
         self._threshold = confidence_threshold
         self._history = history
+        self._tracer = tracer or trace.get_tracer(__name__)
 
     async def execute(self, raw: bytes) -> Prediction:
         """Classify an encoded image.
@@ -59,6 +64,13 @@ class PredictUseCase:
         return prediction
 
     def _predict(self, raw: bytes) -> Prediction:
+        with self._tracer.start_as_current_span("predict") as span:
+            prediction = self._classify(raw)
+            span.set_attribute("prediction.label", prediction.label)
+            span.set_attribute("prediction.confidence", prediction.confidence)
+            return prediction
+
+    def _classify(self, raw: bytes) -> Prediction:
         features = self._preprocessor.to_features(raw)
         proba = self._classifier.predict_proba(features)[0]
         index = int(np.argmax(proba))
