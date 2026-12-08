@@ -78,6 +78,9 @@ def train(
     ] = None,
     cv: Annotated[int, typer.Option(help="Cross-validation folds")] = 3,
     seed: Annotated[int, typer.Option(help="Random seed")] = 42,
+    if_missing: Annotated[
+        bool, typer.Option("--if-missing", help="Skip modes whose model file already exists")
+    ] = False,
 ) -> None:
     """Train a classifier and save it as ``<output-dir>/<mode>.joblib``."""
     settings = Settings()
@@ -88,8 +91,12 @@ def train(
         TrainTarget.LETTERS: [LETTERS],
         TrainTarget.EVERYTHING: [ALL, DIGITS, LETTERS],
     }[target]
+    target_dir = output_dir or settings.model_dir
     for mode in modes:
-        _train_one(mode, output_dir or settings.model_dir, data, cv, seed, settings.data_dir)
+        if if_missing and model_path_for(target_dir, mode.name).is_file():
+            logger.info("model for mode %s already exists, skipping training", mode.name)
+            continue
+        _train_one(mode, target_dir, data, cv, seed, settings.data_dir)
 
 
 @app.command("build-dataset")
