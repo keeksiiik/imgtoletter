@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Index, SmallInteger, String, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, Float, Index, String, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -22,9 +22,12 @@ class PredictionRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
-    label: Mapped[int] = mapped_column(SmallInteger)
+    mode: Mapped[str] = mapped_column(String(16), default="digits")
+    label: Mapped[str] = mapped_column(String(8))
     confidence: Mapped[float] = mapped_column(Float)
     uncertain: Mapped[bool] = mapped_column(Boolean)
     image_sha256: Mapped[str] = mapped_column(String(64))
     model_version: Mapped[str] = mapped_column(String(64))
-    probabilities: Mapped[list[float]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    candidates: Mapped[list[dict[str, str | float]]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql")
+    )

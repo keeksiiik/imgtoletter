@@ -9,10 +9,12 @@ from opentelemetry import trace
 from opentelemetry.trace import Tracer
 
 from imgtoletter.domain.errors import HistoryUnavailableError
-from imgtoletter.domain.models import Prediction
+from imgtoletter.domain.models import Candidate, Prediction
 from imgtoletter.domain.ports import Classifier, HistoryRepository, ImagePreprocessor
 
 logger = logging.getLogger(__name__)
+
+_TOP_N = 3
 
 
 class PredictUseCase:
@@ -73,15 +75,17 @@ class PredictUseCase:
     def _classify(self, raw: bytes) -> Prediction:
         features = self._preprocessor.to_features(raw)
         proba = self._classifier.predict_proba(features)[0]
-        index = int(np.argmax(proba))
-        confidence = float(proba[index])
         info = self._classifier.info
-        logger.info("predicted %s (%.3f) with %s", info.classes[index], confidence, info.version)
+        order = np.argsort(proba)[::-1][:_TOP_N]
+        candidates = tuple(Candidate(info.classes[i], float(proba[i])) for i in order)
+        best = candidates[0]
+        logger.info("predicted %s (%.3f) with %s", best.label, best.probability, info.version)
         return Prediction(
-            label=info.classes[index],
-            confidence=confidence,
-            probabilities=tuple(float(p) for p in proba),
-            uncertain=confidence < self._threshold,
+            label=best.label,
+            confidence=best.probability,
+            candidates=candidates,
+            uncertain=best.probability < self._threshold,
+            mode=info.mode,
             model_version=info.version,
             image_sha256=hashlib.sha256(raw).hexdigest(),
         )

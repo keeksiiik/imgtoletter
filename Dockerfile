@@ -7,7 +7,8 @@ COPY src ./src
 COPY alembic.ini ./
 COPY migrations ./migrations
 RUN uv sync --frozen --no-dev
-RUN .venv/bin/imgtoletter train --output /app/models/model.joblib
+# Train both models; letters need the CoMNIST archive (downloaded, checksum-verified, then removed).
+RUN .venv/bin/imgtoletter train all --output-dir /app/models && rm -rf /app/data
 
 FROM python:3.12-slim
 RUN useradd --create-home app

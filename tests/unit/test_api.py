@@ -26,14 +26,16 @@ def _data_url(raw: bytes) -> str:
 
 @pytest.fixture
 def client(stub: StubClassifier, tmp_path: Path) -> Iterator[TestClient]:
-    settings = Settings(model_path=tmp_path / "none.joblib", max_upload_bytes=50_000)
-    with TestClient(create_app(settings, stub)) as c:
+    settings = Settings(model_dir=tmp_path / "none", max_upload_bytes=50_000)
+    with TestClient(
+        create_app(settings, {"digits": stub, "letters": StubClassifier("Ж", 0.8, "letters")})
+    ) as c:
         yield c
 
 
 @pytest.fixture
 def client_no_model(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(Settings(model_path=tmp_path / "none.joblib"))) as c:
+    with TestClient(create_app(Settings(model_dir=tmp_path / "none"))) as c:
         yield c
 
 
@@ -45,16 +47,18 @@ def test_predict_upload(client: TestClient) -> None:
     response = _upload(client, _stroke_png())
     assert response.status_code == 200  # type: ignore[attr-defined]
     body = response.json()  # type: ignore[attr-defined]
-    assert body["label"] == 7
+    assert body["label"] == "7"
     assert body["model_version"] == "test-1"
-    assert len(body["probabilities"]) == 10
+    assert len(body["candidates"]) == 3
+    assert body["candidates"][0] == {"label": "7", "probability": pytest.approx(0.9)}
+    assert body["mode"] == "digits"
     assert body["uncertain"] is False
 
 
 def test_predict_canvas(client: TestClient) -> None:
     response = client.post("/api/v1/predict/canvas", json={"image": _data_url(_stroke_png())})
     assert response.status_code == 200
-    assert response.json()["label"] == 7
+    assert response.json()["label"] == "7"
 
 
 @pytest.mark.parametrize(
@@ -100,7 +104,8 @@ def test_missing_file_field_is_validation_error(client: TestClient) -> None:
 def test_model_endpoint(client: TestClient) -> None:
     body = client.get("/api/v1/model").json()
     assert body["version"] == "test-1"
-    assert body["classes"] == list(range(10))
+    assert body["classes"] == list("0123456789")
+    assert body["mode"] == "digits"
 
 
 def test_ready_and_live(client: TestClient) -> None:
@@ -121,3 +126,51 @@ def test_index_page_served(client: TestClient) -> None:
     assert response.headers["content-type"].startswith("text/html")
     assert '<canvas id="pad"' in response.text
     assert "/api/v1/predict/canvas" in response.text
+
+
+def test_letters_mode_prediction(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/predict?mode=letters", files={"file": ("d.png", _stroke_png(), "image/png")}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["label"] == "Ж"
+    assert body["mode"] == "letters"
+    assert body["uncertain"] is False
+
+
+def test_canvas_letters_mode(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/predict/canvas?mode=letters", json={"image": _data_url(_stroke_png())}
+    )
+    assert response.status_code == 200
+    assert response.json()["label"] == "Ж"
+
+
+def test_unknown_mode_is_validation_error(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/predict?mode=hieroglyphs", files={"file": ("d.png", _stroke_png(), "image/png")}
+    )
+    assert response.status_code == 422
+
+
+def test_modes_endpoint_and_model_per_mode(client: TestClient) -> None:
+    modes = {m["name"]: m for m in client.get("/api/v1/modes").json()}
+    assert modes["digits"]["loaded"]
+    assert modes["letters"]["loaded"]
+    letters = client.get("/api/v1/model", params={"mode": "letters"}).json()
+    assert letters["mode"] == "letters"
+    assert letters["classes"][0] == "А"
+
+
+def test_only_loaded_modes_are_served(stub: StubClassifier, tmp_path: Path) -> None:
+    settings = Settings(model_dir=tmp_path / "none")
+    with TestClient(create_app(settings, {"digits": stub})) as c:
+        modes = {m["name"]: m["loaded"] for m in c.get("/api/v1/modes").json()}
+        assert modes == {"digits": True, "letters": False}
+        assert c.get("/health/ready").json()["modes"] == "digits"
+        r = c.post(
+            "/api/v1/predict?mode=letters", files={"file": ("d.png", _stroke_png(), "image/png")}
+        )
+        assert r.status_code == 503
+        assert "letters" in r.json()["detail"]

@@ -10,8 +10,8 @@ _SHIFTS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
 def augment_images(
-    features: NDArray[np.float64], labels: NDArray[np.int64]
-) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]:
+    features: NDArray[np.float64], labels: NDArray[np.str_]
+) -> tuple[NDArray[np.float64], NDArray[np.str_], NDArray[np.int64]]:
     """Add one-pixel shifts and a thickened copy of every image.
 
     Hand-drawn input differs from the clean ``digits`` samples in position and stroke
@@ -19,7 +19,7 @@ def augment_images(
 
     Args:
         features: Matrix ``(n, side*side)`` of flattened square images.
-        labels: Integer labels of shape ``(n,)``.
+        labels: String labels of shape ``(n,)``.
 
     Returns:
         Augmented features, labels and ``groups`` (index of the source sample, to be used

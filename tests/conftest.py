@@ -8,29 +8,34 @@ from numpy.typing import NDArray
 from PIL import Image
 
 from imgtoletter.adapters.persistence.repository import SqlAlchemyHistoryRepository
-from imgtoletter.domain.models import ModelInfo, Prediction
+from imgtoletter.domain.models import Candidate, ModelInfo, Prediction
 
 
-def make_prediction(label: int = 3, confidence: float = 0.9, sha: str = "a" * 64) -> Prediction:
+def make_prediction(
+    label: str = "3", confidence: float = 0.9, sha: str = "a" * 64, mode: str = "digits"
+) -> Prediction:
     return Prediction(
         label=label,
         confidence=confidence,
-        probabilities=tuple([0.1] * 10),
+        candidates=(Candidate(label, confidence), Candidate("0", 0.05), Candidate("1", 0.03)),
         uncertain=False,
+        mode=mode,
         model_version="test-1",
         image_sha256=sha,
     )
 
 
-def make_info(version: str = "test-1") -> ModelInfo:
+def make_info(version: str = "test-1", mode: str = "digits") -> ModelInfo:
+    classes = tuple("0123456789") if mode == "digits" else tuple("АБВГДЕЖЗИЙ")
     return ModelInfo(
         version=version,
-        dataset="digits",
+        mode=mode,
+        dataset=mode,
         trained_at=datetime(2026, 1, 1, tzinfo=UTC),
         accuracy=0.98,
         macro_f1=0.98,
         n_features=64,
-        classes=tuple(range(10)),
+        classes=classes,
         sklearn_version="0",
         best_params={},
     )
@@ -39,15 +44,15 @@ def make_info(version: str = "test-1") -> ModelInfo:
 class StubClassifier:
     """Always predicts ``label`` with the given confidence."""
 
-    def __init__(self, label: int = 7, confidence: float = 0.9) -> None:
-        self._label = label
+    def __init__(self, label: str = "7", confidence: float = 0.9, mode: str = "digits") -> None:
+        self.info = make_info(mode=mode)
+        self._index = self.info.classes.index(label)
         self._confidence = confidence
-        self.info = make_info()
 
     def predict_proba(self, features: NDArray[np.float64]) -> NDArray[np.float64]:
-        rest = (1 - self._confidence) / 9
-        row = np.full(10, rest)
-        row[self._label] = self._confidence
+        n = len(self.info.classes)
+        row = np.full(n, (1 - self._confidence) / (n - 1))
+        row[self._index] = self._confidence
         return np.tile(row, (len(np.atleast_2d(features)), 1))
 
 

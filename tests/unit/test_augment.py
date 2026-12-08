@@ -6,11 +6,11 @@ from imgtoletter.adapters.ml.augment import augment_images
 
 def test_augment_sizes_groups_and_originals_kept() -> None:
     x = np.arange(2 * 16, dtype=np.float64).reshape(2, 16)
-    y = np.array([3, 5], dtype=np.int64)
+    y = np.array(["3", "5"])
     ax, ay, groups = augment_images(x, y)
     assert ax.shape == (12, 16)
     np.testing.assert_array_equal(ax[:2], x)
-    assert list(ay[:2]) == [3, 5]
+    assert list(ay[:2]) == ["3", "5"]
     assert sorted(set(groups)) == [0, 1]
     assert list(groups[:4]) == [0, 1, 0, 1]
 
@@ -27,4 +27,4 @@ def test_shift_and_thickening_change_pixels() -> None:
 
 def test_rejects_non_square_features() -> None:
     with pytest.raises(ValueError, match="square"):
-        augment_images(np.zeros((2, 10)), np.zeros(2, dtype=np.int64))
+        augment_images(np.zeros((2, 10)), np.array(["a", "b"]))

@@ -10,24 +10,34 @@ class ModelInfo:
     """Metadata describing a trained classifier."""
 
     version: str
+    mode: str
     dataset: str
     trained_at: datetime
     accuracy: float
     macro_f1: float
     n_features: int
-    classes: tuple[int, ...]
+    classes: tuple[str, ...]
     sklearn_version: str
     best_params: dict[str, str | float]
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """One possible class with its probability."""
+
+    label: str
+    probability: float
 
 
 @dataclass(frozen=True, slots=True)
 class Prediction:
     """Result of classifying one image."""
 
-    label: int
+    label: str
     confidence: float
-    probabilities: tuple[float, ...]
+    candidates: tuple[Candidate, ...]
     uncertain: bool
+    mode: str
     model_version: str
     image_sha256: str
 

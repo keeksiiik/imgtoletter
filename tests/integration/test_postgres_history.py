@@ -60,10 +60,10 @@ async def test_migration_creates_table_and_downgrades(pg_url: str) -> None:
 async def test_repository_roundtrip_on_postgres(migrated_url: str) -> None:
     engine, factory = create_engine_and_factory(migrated_url)
     repo = SqlAlchemyHistoryRepository(factory)
-    await repo.add(make_prediction(label=4))
-    await repo.add(make_prediction(label=9))
+    await repo.add(make_prediction(label="4"))
+    await repo.add(make_prediction(label="Ж", mode="letters"))
     records = await repo.list(limit=10, offset=0)
-    assert [r.prediction.label for r in records][:2] == [9, 4]
+    assert [r.prediction.label for r in records][:2] == ["Ж", "4"]
     assert await repo.count() >= 2
     assert records[0].created_at.tzinfo is not None
     await engine.dispose()

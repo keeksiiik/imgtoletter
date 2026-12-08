@@ -1,8 +1,8 @@
 """FastAPI dependencies."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import Depends, Request
+from fastapi import Depends, Query, Request
 
 from imgtoletter.application.predict import PredictUseCase
 from imgtoletter.config import Settings
@@ -17,19 +17,23 @@ def get_settings(request: Request) -> Settings:
     return settings
 
 
-def get_predict_use_case(request: Request) -> PredictUseCase:
-    """Return the predict use case or fail if no model is loaded."""
-    use_case: PredictUseCase | None = request.app.state.predict_use_case
+ModeName = Literal["digits", "letters"]
+ModeQuery = Annotated[ModeName, Query(description="Recognition mode")]
+
+
+def get_predict_use_case(request: Request, mode: ModeQuery = "digits") -> PredictUseCase:
+    """Return the predict use case of a mode or fail if its model is not loaded."""
+    use_case: PredictUseCase | None = request.app.state.predict_use_cases.get(mode)
     if use_case is None:
-        raise ModelNotLoadedError("no trained model loaded; run `imgtoletter train`")
+        raise ModelNotLoadedError(f"no trained '{mode}' model loaded; run `imgtoletter train`")
     return use_case
 
 
-def get_model_info(request: Request) -> ModelInfo:
-    """Return the active model metadata or fail if no model is loaded."""
-    info: ModelInfo | None = request.app.state.model_info
+def get_model_info(request: Request, mode: ModeQuery = "digits") -> ModelInfo:
+    """Return the metadata of a mode's model or fail if it is not loaded."""
+    info: ModelInfo | None = request.app.state.model_infos.get(mode)
     if info is None:
-        raise ModelNotLoadedError("no trained model loaded; run `imgtoletter train`")
+        raise ModelNotLoadedError(f"no trained '{mode}' model loaded; run `imgtoletter train`")
     return info
 
 
