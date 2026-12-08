@@ -8,9 +8,10 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageOps, UnidentifiedImageError
 from scipy.ndimage import (
+    binary_dilation,
     gaussian_filter,
     grey_dilation,
-    median_filter,
+    label,
     minimum_filter,
 )
 
@@ -32,9 +33,26 @@ _INK_FRACTION = 0.2
 _MARGIN_FRACTION = 0.02
 # Photos (camera JPEGs, large images) get extra cleaning; canvas drawings are left as is.
 _PHOTO_MIN_SIDE = 400
-_PHOTO_WORK_SIDE = 640
+_PHOTO_WORK_SIDE = 1024
 _PHOTO_INK_FRACTION = 0.35
 _PHOTO_STROKE_FRACTION = 0.04
+_MIN_COMPONENT_SHARE = 0.1  # drop specks smaller than this share of the largest blob
+
+
+def _otsu(values: NDArray[np.float64]) -> float:
+    """Otsu threshold of a 0..255 image."""
+    hist, edges = np.histogram(values, bins=64, range=(0, 255))
+    centers = (edges[:-1] + edges[1:]) / 2
+    weight = np.cumsum(hist)
+    total = weight[-1]
+    mean = np.cumsum(hist * centers)
+    w0 = weight[:-1]
+    w1 = total - w0
+    valid = (w0 > 0) & (w1 > 0)
+    m0 = mean[:-1] / np.where(valid, w0, 1)
+    m1 = (mean[-1] - mean[:-1]) / np.where(valid, w1, 1)
+    between = np.where(valid, w0 * w1 * (m0 - m1) ** 2, 0.0)
+    return float(centers[int(np.argmax(between))])
 
 
 class PillowPreprocessor(ImagePreprocessor):
@@ -73,14 +91,35 @@ class PillowPreprocessor(ImagePreprocessor):
     @override
     def to_features(self, raw: bytes) -> NDArray[np.float64]:
         gray, is_photo = self._decode_gray(raw)
-        ink = self._ink_on_dark(gray)
-        if is_photo:
-            ink = self._clean_photo(ink)
-        cropped = self._crop_to_strokes(ink, _PHOTO_INK_FRACTION if is_photo else _INK_FRACTION)
-        if is_photo:
+        if not is_photo:
+            return self._finish(self._ink_on_dark(gray), _INK_FRACTION, thicken=False)
+        return self._photo_features(gray)
+
+    def _photo_features(self, gray: NDArray[np.uint8]) -> NDArray[np.float64]:
+        """Try the more plausible stroke polarity first, then the other one.
+
+        Strokes cover a small compact part of the picture, so the polarity whose
+        flattened image has fewer bright pixels is tried first.
+        """
+        options = []
+        for ink in (255 - gray, gray):  # dark strokes on light paper first
+            cleaned, coverage = self._clean_photo(ink)
+            options.append((coverage, ink, cleaned))
+        for _, ink, cleaned in sorted(options, key=lambda option: option[0]):
+            for candidate in (cleaned, ink):
+                try:
+                    return self._finish(candidate, _PHOTO_INK_FRACTION, thicken=True)
+                except EmptyImageError:
+                    continue
+        raise EmptyImageError("no strokes found")
+
+    def _finish(
+        self, ink: NDArray[np.uint8], ink_fraction: float, *, thicken: bool
+    ) -> NDArray[np.float64]:
+        cropped = self._crop_to_strokes(ink, ink_fraction)
+        if thicken:
             cropped = self._thicken(cropped)
-        squared = self._pad_to_square(cropped)
-        return self._downscale(squared)
+        return self._downscale(self._pad_to_square(cropped))
 
     def _decode_gray(self, raw: bytes) -> tuple[NDArray[np.uint8], bool]:
         if len(raw) > self._max_bytes:
@@ -108,15 +147,31 @@ class PillowPreprocessor(ImagePreprocessor):
         return np.asarray(flat, dtype=np.uint8), is_photo
 
     @staticmethod
-    def _clean_photo(ink: NDArray[np.uint8]) -> NDArray[np.uint8]:
-        """Remove uneven lighting and speckle from a photo (strokes bright on dark)."""
+    def _clean_photo(ink: NDArray[np.uint8]) -> tuple[NDArray[np.uint8], float]:
+        """Remove uneven lighting and specks from a photo (strokes bright on dark).
+
+        Returns the cleaned image and the share of pixels that look like strokes.
+        """
         size = max(ink.shape)
-        smooth = median_filter(ink, size=3)
-        background = gaussian_filter(
-            minimum_filter(smooth, size=max(3, size // 12)).astype(np.float64), size / 30
-        )
-        flat = np.clip(smooth.astype(np.float64) - background, 0, 255)
-        return np.asarray(flat, dtype=np.uint8)
+        smooth = gaussian_filter(ink.astype(np.float64), 1.0)
+        background = gaussian_filter(minimum_filter(smooth, size=max(3, size // 5)), size / 30)
+        flat = np.clip(smooth - background, 0, 255)
+        if flat.max() <= 0:
+            return np.asarray(flat, dtype=np.uint8), 1.0
+        threshold = _otsu(flat)
+        mask = flat > threshold
+        labels, count = label(binary_dilation(mask, iterations=max(1, size // 200)))
+        if count > 1:
+            areas = np.bincount(labels.ravel(), minlength=count + 1)
+            areas[0] = 0
+            edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
+            inner = areas.copy()
+            inner[edge] = 0  # table edges and frames touch the border; a symbol does not
+            if inner.max() > 0:
+                areas = inner
+            keep = np.flatnonzero(areas >= areas.max() * _MIN_COMPONENT_SHARE)
+            flat = np.where(np.isin(labels, keep), flat, 0)
+        return np.asarray(flat, dtype=np.uint8), float((flat > threshold).mean()) or 1.0
 
     @staticmethod
     def _thicken(cropped: NDArray[np.uint8]) -> NDArray[np.uint8]:
