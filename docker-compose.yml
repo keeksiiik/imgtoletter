@@ -2,9 +2,13 @@ services:
   app:
     build: .
     ports: ["8000:8000"]
+    command: sh -c "alembic upgrade head && uvicorn imgtoletter.api.app:create_app --factory --host 0.0.0.0 --port 8000"
     environment:
       IMGTOLETTER_DATABASE_URL: postgresql+asyncpg://imgtoletter:imgtoletter@db:5432/imgtoletter
-    depends_on: [db]
+      IMGTOLETTER_HISTORY_ENABLED: "true"
+    depends_on:
+      db:
+        condition: service_healthy
   db:
     image: postgres:16-alpine
     environment:
@@ -12,5 +16,9 @@ services:
       POSTGRES_PASSWORD: imgtoletter
       POSTGRES_DB: imgtoletter
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imgtoletter"]
+      interval: 3s
+      retries: 10
 volumes:
   pgdata:

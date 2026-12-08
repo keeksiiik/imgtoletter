@@ -23,3 +23,7 @@ class EmptyImageError(InvalidImageError):
 
 class ModelNotLoadedError(ImgToLetterError):
     """No trained model is available for inference."""
+
+
+class HistoryUnavailableError(ImgToLetterError):
+    """Prediction history is disabled or its storage failed."""

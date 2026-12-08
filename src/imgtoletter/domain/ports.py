@@ -1,11 +1,12 @@
 """Ports (interfaces) implemented by adapters."""
 
+from collections.abc import Sequence
 from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 
-from imgtoletter.domain.models import ModelInfo, Prediction
+from imgtoletter.domain.models import HistoryRecord, ModelInfo, Prediction
 
 
 class ImagePreprocessor(Protocol):
@@ -51,5 +52,25 @@ class HistoryRepository(Protocol):
     """Stores and lists past predictions."""
 
     async def add(self, prediction: Prediction) -> None:
-        """Persist a prediction."""
+        """Persist a prediction.
+
+        Raises:
+            HistoryUnavailableError: If the storage fails.
+        """
+        ...
+
+    async def list(self, limit: int, offset: int) -> Sequence[HistoryRecord]:
+        """Return records, newest first.
+
+        Raises:
+            HistoryUnavailableError: If the storage fails.
+        """
+        ...
+
+    async def count(self) -> int:
+        """Return the total number of stored records.
+
+        Raises:
+            HistoryUnavailableError: If the storage fails.
+        """
         ...
