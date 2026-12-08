@@ -18,5 +18,5 @@ def test_live_returns_ok(client: TestClient) -> None:
 
 def test_settings_defaults() -> None:
     settings = Settings()
-    assert settings.max_upload_bytes == 1_048_576
+    assert settings.max_upload_bytes == 10_485_760
     assert 0 < settings.confidence_threshold < 1

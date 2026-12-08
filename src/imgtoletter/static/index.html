@@ -14,6 +14,7 @@
   .row { display: grid; grid-template-columns: 2rem 1fr 4rem; align-items: center; gap: .5rem; margin: .2rem 0; }
   fieldset { border: 1px solid #ccc; border-radius: 8px; margin-bottom: 1rem; }
   fieldset label { margin-right: 1.2rem; cursor: pointer; }
+  #preview { max-width: 280px; max-height: 280px; border-radius: 8px; border: 2px solid #555; }
   .warn { color: #b45309; }
   .err { color: #b91c1c; }
 </style>
@@ -21,12 +22,15 @@
 <body>
 <h1>Распознавание рукописного ввода</h1>
 <fieldset id="modes"><legend>Режим</legend></fieldset>
-<p id="hint">Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля.</p>
+<p id="hint">Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.</p>
 <canvas id="pad" width="280" height="280"></canvas>
 <div>
   <button id="go">Распознать</button>
   <button id="clear">Очистить</button>
+  <button id="photo" type="button">Загрузить фото</button>
+  <input id="file" type="file" accept="image/png,image/jpeg" hidden>
 </div>
+<img id="preview" alt="Загруженное фото" hidden>
 <div id="result" aria-live="polite"></div>
 <script>
 const canvas = document.getElementById("pad");
@@ -35,7 +39,7 @@ const result = document.getElementById("result");
 const modesBox = document.getElementById("modes");
 const hint = document.getElementById("hint");
 const HINTS = {
-  all: "Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля.",
+  all: "Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.",
   digits: "Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.",
   letters: "Нарисуйте заглавную русскую букву крупно, одним цветом, по центру поля.",
 };
@@ -107,14 +111,24 @@ async function loadModes() {
   }
 }
 
-async function recognise() {
+function canvasRequest() {
+  return fetch(`/api/v1/predict/canvas?mode=${mode}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
+  });
+}
+
+function uploadRequest(file) {
+  const body = new FormData();
+  body.append("file", file);
+  return fetch(`/api/v1/predict?mode=${mode}`, { method: "POST", body });
+}
+
+async function recognise(request) {
   show("Распознаю…");
   try {
-    const response = await fetch(`/api/v1/predict/canvas?mode=${mode}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
-    });
+    const response = await request();
     const data = await response.json();
     if (!response.ok) {
       show(`<span class="err">${esc(data.title || "Ошибка")}: ${esc(data.detail || response.status)}</span>`);
@@ -130,8 +144,33 @@ async function recognise() {
   }
 }
 
-document.getElementById("go").addEventListener("click", recognise);
-document.getElementById("clear").addEventListener("click", reset);
+const fileInput = document.getElementById("file");
+const preview = document.getElementById("preview");
+
+function hidePreview() {
+  if (preview.src) URL.revokeObjectURL(preview.src);
+  preview.removeAttribute("src");
+  preview.hidden = true;
+}
+
+document.getElementById("go").addEventListener("click", () => {
+  hidePreview();
+  recognise(canvasRequest);
+});
+document.getElementById("clear").addEventListener("click", () => {
+  hidePreview();
+  reset();
+});
+document.getElementById("photo").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  hidePreview();
+  preview.src = URL.createObjectURL(file);
+  preview.hidden = false;
+  recognise(() => uploadRequest(file));
+});
 reset();
 loadModes();
 </script>

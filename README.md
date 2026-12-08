@@ -10,7 +10,7 @@
 
 ## Возможности
 - Основной режим `all` (по умолчанию): **одна модель на всё** — цифры 0–9 и русские буквы, заглавные и строчные (53 класса). Внешне похожие пары регистров (О/о, С/с, К/к и др.) объединены в один класс. Дополнительно остались специализированные режимы `digits` (только цифры) и `letters` (только заглавные буквы, CoMNIST).
-- Страница `/` с canvas: выберите режим, нарисуйте символ и получите результат с топ-3 вероятностей.
+- Страница `/` с canvas и кнопкой «Загрузить фото» (PNG/JPEG до 10 МБ; для фото выравнивается освещение, учитывается поворот EXIF, убирается шум): выберите режим, нарисуйте символ и получите результат с топ-3 вероятностей.
 - REST API: `POST /api/v1/predict?mode=digits|letters` (файл PNG/JPEG), `POST /api/v1/predict/canvas?mode=...` (data URL), `GET /api/v1/modes`, `GET /api/v1/model?mode=...`, `GET /api/v1/history`, `GET /health/live`, `GET /health/ready`. Документация OpenAPI: `/docs`.
 - Ошибки в формате `application/problem+json` (413, 415, 422, 503).
 - Модель: `StandardScaler` + `SVC(rbf)`, подбор параметров GridSearchCV. Точность на отложенной выборке: `all` 89.5% (macro-F1 0.893), `digits` 99.4%, `letters` 92.7%.
@@ -56,7 +56,7 @@ curl 'http://localhost:8000/api/v1/history?limit=10'
 | `DATA_DIR` | `data` | каталог данных (`charset.npz`, архив CoMNIST для режима `letters`) |
 | `DATABASE_URL` | `postgresql+asyncpg://imgtoletter:imgtoletter@localhost:5432/imgtoletter` | БД истории |
 | `HISTORY_ENABLED` | `false` | включить историю |
-| `MAX_UPLOAD_BYTES` | `1048576` | лимит размера файла |
+| `MAX_UPLOAD_BYTES` | `10485760` | лимит размера файла |
 | `CONFIDENCE_THRESHOLD` | `0.5` | ниже порога результат помечается `uncertain` |
 | `OTEL_ENABLED` | `false` | трейсы OpenTelemetry в консоль |
 | `LOG_LEVEL` | `INFO` | уровень логирования |

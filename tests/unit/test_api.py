@@ -126,6 +126,7 @@ def test_index_page_served(client: TestClient) -> None:
     assert response.headers["content-type"].startswith("text/html")
     assert '<canvas id="pad"' in response.text
     assert "/api/v1/predict/canvas" in response.text
+    assert 'id="file"' in response.text  # photo upload
 
 
 def test_letters_mode_prediction(client: TestClient) -> None:
