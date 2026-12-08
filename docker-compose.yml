@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      IMGTOLETTER_DATABASE_URL: postgresql+asyncpg://imgtoletter:imgtoletter@db:5432/imgtoletter
+    depends_on: [db]
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: imgtoletter
+      POSTGRES_PASSWORD: imgtoletter
+      POSTGRES_DB: imgtoletter
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

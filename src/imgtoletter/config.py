@@ -1,0 +1,17 @@
+"""Application settings loaded from environment variables."""
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Runtime configuration (12-factor, prefix ``IMGTOLETTER_``)."""
+
+    model_config = SettingsConfigDict(env_prefix="IMGTOLETTER_", env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+asyncpg://imgtoletter:imgtoletter@localhost:5432/imgtoletter"
+    model_path: Path = Path("models/model.joblib")
+    max_upload_bytes: int = 1_048_576
+    confidence_threshold: float = 0.5
+    log_level: str = "INFO"
