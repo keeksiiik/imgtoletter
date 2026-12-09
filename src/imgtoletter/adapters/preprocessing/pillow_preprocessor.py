@@ -7,6 +7,7 @@ from typing import override
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pillow_heif import register_heif_opener
 from scipy.ndimage import (
     binary_dilation,
     gaussian_filter,
@@ -25,7 +26,9 @@ from imgtoletter.domain.ports import ImagePreprocessor
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_FORMATS = frozenset({"PNG", "JPEG"})
+register_heif_opener()  # lets Pillow open HEIC/HEIF photos from iPhones
+
+ALLOWED_FORMATS = frozenset({"PNG", "JPEG", "HEIF"})
 _LIGHT_BACKGROUND_THRESHOLD = 127
 _INK_FRACTION = 0.2
 # Empirically tuned on rendered sklearn digits: larger margins hurt accuracy because the
@@ -130,7 +133,7 @@ class PillowPreprocessor(ImagePreprocessor):
                     raise UnsupportedImageFormatError(f"unsupported format: {img.format}")
                 if img.width * img.height > self._max_pixels:
                     raise ImageTooLargeError("image resolution too large")
-                is_photo = img.format == "JPEG" or max(img.size) > _PHOTO_MIN_SIDE
+                is_photo = img.format in {"JPEG", "HEIF"} or max(img.size) > _PHOTO_MIN_SIDE
                 if is_photo:
                     img.draft("RGB", (_PHOTO_WORK_SIDE * 2, _PHOTO_WORK_SIDE * 2))
                 img.load()

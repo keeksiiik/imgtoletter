@@ -65,6 +65,13 @@ def test_jpeg_is_accepted(pre: PillowPreprocessor) -> None:
     assert features.shape == (64,)
 
 
+def test_heic_is_accepted_and_matches_jpeg(pre: PillowPreprocessor) -> None:
+    img = _drawn(500).convert("RGB")
+    heic = pre.to_features(_png(img, "HEIF"))
+    assert heic.shape == (64,)
+    assert np.abs(heic - pre.to_features(_png(img, "JPEG"))).mean() < 1.0
+
+
 @pytest.mark.parametrize("color", [0, 255])
 def test_blank_image_raises_empty(pre: PillowPreprocessor, color: int) -> None:
     with pytest.raises(EmptyImageError):

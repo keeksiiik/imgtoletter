@@ -12,6 +12,7 @@ dependencies = [
     "scikit-learn>=1.5",
     "numpy>=1.26",
     "pillow>=10.4",
+    "pillow-heif>=0.18",
     "joblib>=1.4",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.29",
@@ -70,7 +71,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "scipy.*"]
+module = ["sklearn.*", "joblib.*", "scipy.*", "pillow_heif.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

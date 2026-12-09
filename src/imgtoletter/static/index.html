@@ -15,20 +15,29 @@
   #preview { max-width: 280px; max-height: 280px; border-radius: 8px; border: 2px solid #555; }
   .warn { color: #b45309; }
   .err { color: #b91c1c; }
+  body.drag canvas { border-color: #3b82f6; }
+  label.auto { margin-left: .25rem; white-space: nowrap; }
+  #history { margin-top: 1.5rem; font-size: .95rem; }
+  #history h2 { font-size: 1.1rem; margin-bottom: .4rem; }
+  .hrow { display: grid; grid-template-columns: 2rem 4rem 1fr; gap: .5rem; padding: .15rem 0; border-bottom: 1px solid #e5e7eb; }
+  .muted { color: #6b7280; }
 </style>
 </head>
 <body>
 <h1>Распознавание рукописного ввода</h1>
-<p>Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.</p>
+<p>Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG, JPEG, HEIC; можно перетащить файл на страницу или вставить из буфера через Ctrl+V): один символ тёмным по светлому, без посторонних предметов.</p>
 <canvas id="pad" width="280" height="280"></canvas>
 <div>
   <button id="go">Распознать</button>
   <button id="clear">Очистить</button>
   <button id="photo" type="button">Загрузить фото</button>
-  <input id="file" type="file" accept="image/png,image/jpeg" hidden>
+  <button id="rotate" type="button" hidden>Повернуть фото</button>
+  <label class="auto"><input id="auto" type="checkbox" checked> распознавать автоматически</label>
+  <input id="file" type="file" accept="image/png,image/jpeg,image/heic,image/heif,.heic,.heif" hidden>
 </div>
 <img id="preview" alt="Загруженное фото" hidden>
 <div id="result" aria-live="polite"></div>
+<div id="history"><h2>История распознаваний</h2><div id="hist-body" class="muted">Загрузка…</div></div>
 <script>
 const canvas = document.getElementById("pad");
 const ctx = canvas.getContext("2d");
@@ -65,9 +74,18 @@ canvas.addEventListener("pointermove", (e) => {
   ctx.lineTo(x, y);
   ctx.stroke();
 });
+let autoTimer = null;
 for (const ev of ["pointerup", "pointercancel"]) {
-  canvas.addEventListener(ev, () => { drawing = false; });
+  canvas.addEventListener(ev, () => {
+    if (!drawing) return;
+    drawing = false;
+    if (document.getElementById("auto").checked) {
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(recogniseCanvas, 900);
+    }
+  });
 }
+canvas.addEventListener("pointerdown", () => clearTimeout(autoTimer));
 
 function show(html) { result.innerHTML = html; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
@@ -86,13 +104,24 @@ function uploadRequest(file) {
   return fetch("/api/v1/predict", { method: "POST", body });
 }
 
+const ERRORS = {
+  413: "Файл слишком большой: уменьшите размер или разрешение фото.",
+  415: "Неподдерживаемый формат: загрузите PNG, JPEG или HEIC.",
+  422: "Не удалось разобрать изображение: файл повреждён или на нём не видно символа.",
+  503: "Сервис временно недоступен: модель ещё загружается, попробуйте через минуту.",
+};
+function errorText(status, data) {
+  const base = ERRORS[status] || `Ошибка ${status}`;
+  return data && data.detail ? `${base} (${data.detail})` : base;
+}
+
 async function recognise(request) {
   show("Распознаю…");
   try {
     const response = await request();
     const data = await response.json();
     if (!response.ok) {
-      show(`<span class="err">${esc(data.title || "Ошибка")}: ${esc(data.detail || response.status)}</span>`);
+      show(`<span class="err">${esc(errorText(response.status, data))}</span>`);
       return;
     }
     const rows = data.candidates.map((c) =>
@@ -100,6 +129,7 @@ async function recognise(request) {
     ).join("");
     const warn = data.uncertain ? `<div class="warn">Низкая уверенность — попробуйте нарисовать чётче.</div>` : "";
     show(`<div id="label">${esc(data.label)}</div>${warn}${rows}`);
+    loadHistory();
   } catch (err) {
     show(`<span class="err">Не удалось связаться с сервером</span>`);
   }
@@ -107,18 +137,55 @@ async function recognise(request) {
 
 const fileInput = document.getElementById("file");
 const preview = document.getElementById("preview");
+const rotateBtn = document.getElementById("rotate");
+let currentFile = null;
 
 function hidePreview() {
   if (preview.src) URL.revokeObjectURL(preview.src);
   preview.removeAttribute("src");
   preview.hidden = true;
+  rotateBtn.hidden = true;
+  currentFile = null;
 }
 
-document.getElementById("go").addEventListener("click", () => {
+function recogniseCanvas() {
   hidePreview();
   recognise(canvasRequest);
+}
+
+function recogniseFile(file) {
+  hidePreview();
+  currentFile = file;
+  preview.src = URL.createObjectURL(file);
+  preview.hidden = false;
+  recognise(() => uploadRequest(file));
+}
+
+// Browsers other than Safari cannot show HEIC: hide the preview and the rotate button.
+preview.addEventListener("load", () => { rotateBtn.hidden = false; });
+preview.addEventListener("error", () => { preview.hidden = true; rotateBtn.hidden = true; });
+
+rotateBtn.addEventListener("click", () => {
+  const w = preview.naturalWidth, h = preview.naturalHeight;
+  if (!currentFile || !w) return;
+  const c = document.createElement("canvas");
+  c.width = h;
+  c.height = w;
+  const g = c.getContext("2d");
+  g.translate(h, 0);
+  g.rotate(Math.PI / 2);
+  g.drawImage(preview, 0, 0);
+  c.toBlob((blob) => {
+    if (blob) recogniseFile(new File([blob], "rotated.png", { type: "image/png" }));
+  }, "image/png");
+});
+
+document.getElementById("go").addEventListener("click", () => {
+  clearTimeout(autoTimer);
+  recogniseCanvas();
 });
 document.getElementById("clear").addEventListener("click", () => {
+  clearTimeout(autoTimer);
   hidePreview();
   reset();
 });
@@ -126,13 +193,46 @@ document.getElementById("photo").addEventListener("click", () => fileInput.click
 fileInput.addEventListener("change", () => {
   const file = fileInput.files[0];
   fileInput.value = "";
-  if (!file) return;
-  hidePreview();
-  preview.src = URL.createObjectURL(file);
-  preview.hidden = false;
-  recognise(() => uploadRequest(file));
+  if (file) recogniseFile(file);
 });
+
+// Drag & drop and paste from the clipboard.
+for (const ev of ["dragenter", "dragover"]) {
+  document.addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.add("drag"); });
+}
+for (const ev of ["dragleave", "drop"]) {
+  document.addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.remove("drag"); });
+}
+document.addEventListener("drop", (e) => {
+  const file = e.dataTransfer && e.dataTransfer.files[0];
+  if (file) recogniseFile(file);
+});
+document.addEventListener("paste", (e) => {
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.kind === "file");
+  const file = item && item.getAsFile();
+  if (file) recogniseFile(file);
+});
+
+async function loadHistory() {
+  const body = document.getElementById("hist-body");
+  try {
+    const response = await fetch("/api/v1/history?limit=10");
+    if (response.status === 503) { body.textContent = "История недоступна: база данных не подключена."; return; }
+    if (!response.ok) { body.textContent = "Не удалось загрузить историю."; return; }
+    const page = await response.json();
+    if (!page.items.length) { body.textContent = "Пока пусто."; return; }
+    body.className = "";
+    body.innerHTML = page.items.map((i) =>
+      `<div class="hrow"><strong>${esc(i.label)}</strong><span>${(i.confidence * 100).toFixed(0)}%</span>` +
+      `<span class="muted">${esc(new Date(i.created_at).toLocaleString("ru-RU"))}${i.uncertain ? " · неуверенно" : ""}</span></div>`
+    ).join("") + `<div class="muted">Всего: ${page.total}</div>`;
+  } catch (err) {
+    body.textContent = "Не удалось загрузить историю.";
+  }
+}
+
 reset();
+loadHistory();
 </script>
 </body>
 </html>
