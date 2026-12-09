@@ -10,7 +10,7 @@ class ModelInfo:
     """Metadata describing a trained classifier."""
 
     version: str
-    mode: str
+    mode: str  # always "all"; kept so existing metadata.json files still load
     dataset: str
     trained_at: datetime
     accuracy: float
@@ -37,7 +37,6 @@ class Prediction:
     confidence: float
     candidates: tuple[Candidate, ...]
     uncertain: bool
-    mode: str
     model_version: str
     image_sha256: str
 

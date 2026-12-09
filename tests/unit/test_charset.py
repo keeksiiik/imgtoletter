@@ -14,7 +14,7 @@ from imgtoletter.adapters.ml.charset import (
     save_charset,
 )
 from imgtoletter.cli import app
-from tests.unit.test_letters_dataset import _make_archive
+from tests.unit.test_comnist import _make_archive
 
 
 def _png(line: tuple[int, int, int, int], size: int = 28) -> bytes:
@@ -104,7 +104,7 @@ def test_cli_build_dataset_and_train_all(sources: tuple[Path, Path, Path], tmp_p
     assert built.exit_code == 0, built.output
     models = tmp_path / "models"
     trained = runner.invoke(
-        app, ["train", "all", "--data", str(out), "--output-dir", str(models), "--cv", "2"]
+        app, ["train", "--data", str(out), "--output-dir", str(models), "--cv", "2"]
     )
     assert trained.exit_code == 0, trained.output
     assert (models / "all.joblib").is_file()
@@ -125,7 +125,7 @@ def test_train_if_missing_skips_existing_model(
         ],
     )
     models = tmp_path / "models"
-    args = ["train", "all", "--data", str(out), "--output-dir", str(models), "--cv", "2"]
+    args = ["train", "--data", str(out), "--output-dir", str(models), "--cv", "2"]
     assert runner.invoke(app, args).exit_code == 0
     first = (models / "all.joblib").stat().st_mtime_ns
     skipped = runner.invoke(app, [*args, "--if-missing"])

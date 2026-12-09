@@ -15,6 +15,10 @@ from imgtoletter.domain.ports import HistoryRepository
 
 logger = logging.getLogger(__name__)
 
+# Driver-level failures (connection refused, unknown host, connect timeout) reach us as
+# OSError, not SQLAlchemyError: asyncpg raises them before SQLAlchemy can wrap them.
+_STORAGE_ERRORS = (SQLAlchemyError, OSError)
+
 
 def _to_record(row: PredictionRow) -> HistoryRecord:
     return HistoryRecord(
@@ -28,7 +32,6 @@ def _to_record(row: PredictionRow) -> HistoryRecord:
                 for c in row.candidates
                 if isinstance(c, dict)  # rows written before migration 0002 hold bare floats
             ),
-            mode=row.mode,
             uncertain=row.uncertain,
             model_version=row.model_version,
             image_sha256=row.image_sha256,
@@ -58,12 +61,11 @@ class SqlAlchemyHistoryRepository(HistoryRepository):
             candidates=[
                 {"label": c.label, "probability": c.probability} for c in prediction.candidates
             ],
-            mode=prediction.mode,
         )
         try:
             async with self._session_factory() as session, session.begin():
                 session.add(row)
-        except SQLAlchemyError as exc:
+        except _STORAGE_ERRORS as exc:
             logger.exception("failed to store prediction")
             raise HistoryUnavailableError("history storage failed") from exc
 
@@ -78,7 +80,7 @@ class SqlAlchemyHistoryRepository(HistoryRepository):
         try:
             async with self._session_factory() as session:
                 rows = (await session.scalars(stmt)).all()
-        except SQLAlchemyError as exc:
+        except _STORAGE_ERRORS as exc:
             logger.exception("failed to read history")
             raise HistoryUnavailableError("history storage failed") from exc
         return [_to_record(row) for row in rows]
@@ -90,6 +92,6 @@ class SqlAlchemyHistoryRepository(HistoryRepository):
                 return int(
                     await session.scalar(select(func.count()).select_from(PredictionRow)) or 0
                 )
-        except SQLAlchemyError as exc:
+        except _STORAGE_ERRORS as exc:
             logger.exception("failed to count history")
             raise HistoryUnavailableError("history storage failed") from exc

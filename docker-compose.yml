@@ -2,7 +2,7 @@ services:
   app:
     build: .
     ports: ["8000:8000"]
-    command: sh -c "imgtoletter train all --if-missing && alembic upgrade head && exec uvicorn imgtoletter.api.app:create_app --factory --host 0.0.0.0 --port 8000"
+    command: sh -c "imgtoletter train --if-missing && alembic upgrade head && exec uvicorn imgtoletter.api.app:create_app --factory --host 0.0.0.0 --port 8000"
     volumes: [models:/app/models]
     environment:
       IMGTOLETTER_DATABASE_URL: postgresql+asyncpg://imgtoletter:imgtoletter@db:5432/imgtoletter

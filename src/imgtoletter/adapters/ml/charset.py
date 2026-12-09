@@ -1,6 +1,6 @@
 """Unified character set: digits plus Russian letters of both cases.
 
-Three sources are combined into one training set (one model, one mode):
+Three sources are combined into one training set (one model):
 
 * MNIST digits (Y. LeCun, C. Cortes, C. Burges; CC BY-SA 3.0) when a PNG copy is given,
   otherwise sklearn ``digits`` (UCI) augmented and rendered like user input;
@@ -29,7 +29,7 @@ from sklearn.datasets import load_digits
 from imgtoletter.adapters.ml.datasets import iter_comnist_images
 from imgtoletter.adapters.preprocessing.pillow_preprocessor import PillowPreprocessor
 from imgtoletter.domain.errors import InvalidImageError
-from imgtoletter.domain.modes import ALL
+from imgtoletter.domain.model_spec import IMAGE_SIDE, MAX_VALUE
 
 logger = logging.getLogger(__name__)
 
@@ -189,8 +189,8 @@ def build_charset(
     """
     rng = random.Random(seed)  # noqa: S311 - sampling, not cryptography
     preprocessor = PillowPreprocessor(
-        side=ALL.side,
-        max_value=ALL.max_value,
+        side=IMAGE_SIDE,
+        max_value=MAX_VALUE,
         max_bytes=_CMNIST_MAX_BYTES * 20,
         max_pixels=_CMNIST_MAX_PIXELS * 10,
     )
@@ -241,6 +241,6 @@ def load_charset(path: Path) -> tuple[NDArray[np.float64], NDArray[np.str_]]:
             features, labels = data["features"], data["labels"]
         except KeyError as exc:
             raise ValueError(f"{path} is not a character set file") from exc
-    if features.ndim != 2 or features.shape[1] != ALL.side**2 or len(features) != len(labels):
+    if features.ndim != 2 or features.shape[1] != IMAGE_SIDE**2 or len(features) != len(labels):
         raise ValueError(f"{path} has an unexpected shape")
     return features.astype(np.float64), labels.astype(str)

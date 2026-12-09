@@ -30,7 +30,6 @@ async def test_execute_returns_prediction_and_records_history() -> None:
     use_case = PredictUseCase(FakePreprocessor(), StubClassifier("3", 0.8), 0.5, history)
     result = await use_case.execute(b"img")
     assert result.label == "3"
-    assert result.mode == "all"
     assert result.candidates[0].label == "3"
     assert len(result.candidates) == 3
     assert result.confidence == pytest.approx(0.8)

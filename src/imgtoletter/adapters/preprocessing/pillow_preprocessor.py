@@ -139,7 +139,15 @@ class PillowPreprocessor(ImagePreprocessor):
                     work = ImageOps.exif_transpose(img)
                     work.thumbnail((_PHOTO_WORK_SIDE, _PHOTO_WORK_SIDE), Image.Resampling.LANCZOS)
                 rgba = work.convert("RGBA")
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        # Pillow reports damaged data inconsistently: besides OSError it raises SyntaxError
+        # ("broken PNG file") and ValueError (unusual modes, malformed EXIF).
+        except (
+            UnidentifiedImageError,
+            OSError,
+            SyntaxError,
+            ValueError,
+            Image.DecompressionBombError,
+        ) as exc:
             logger.warning("could not decode image: %s", exc)
             raise InvalidImageError("payload is not a valid image") from exc
         background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))

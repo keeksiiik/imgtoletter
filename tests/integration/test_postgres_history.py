@@ -61,7 +61,7 @@ async def test_repository_roundtrip_on_postgres(migrated_url: str) -> None:
     engine, factory = create_engine_and_factory(migrated_url)
     repo = SqlAlchemyHistoryRepository(factory)
     await repo.add(make_prediction(label="4"))
-    await repo.add(make_prediction(label="Ж", mode="letters"))
+    await repo.add(make_prediction(label="Ж"))
     records = await repo.list(limit=10, offset=0)
     assert [r.prediction.label for r in records][:2] == ["Ж", "4"]
     assert await repo.count() >= 2

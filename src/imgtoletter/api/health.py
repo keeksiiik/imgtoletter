@@ -13,8 +13,8 @@ async def live() -> dict[str, str]:
 
 @router.get("/ready")
 async def ready(request: Request, response: Response) -> dict[str, str]:
-    """Readiness probe: ready once at least one model is loaded."""
-    if not request.app.state.model_infos:
+    """Readiness probe: ready once the model is loaded."""
+    if request.app.state.model_info is None:
         response.status_code = 503
         return {"status": "model not loaded"}
-    return {"status": "ok", "modes": ",".join(sorted(request.app.state.model_infos))}
+    return {"status": "ok"}

@@ -11,31 +11,27 @@ from imgtoletter.adapters.persistence.repository import SqlAlchemyHistoryReposit
 from imgtoletter.domain.models import Candidate, ModelInfo, Prediction
 
 
-def make_prediction(
-    label: str = "3", confidence: float = 0.9, sha: str = "a" * 64, mode: str = "all"
-) -> Prediction:
+def make_prediction(label: str = "3", confidence: float = 0.9, sha: str = "a" * 64) -> Prediction:
     return Prediction(
         label=label,
         confidence=confidence,
         candidates=(Candidate(label, confidence), Candidate("0", 0.05), Candidate("1", 0.03)),
         uncertain=False,
-        mode=mode,
         model_version="test-1",
         image_sha256=sha,
     )
 
 
-def make_info(version: str = "test-1", mode: str = "all") -> ModelInfo:
-    classes = tuple("0123456789") if mode in {"digits", "all"} else tuple("АБВГДЕЖЗИЙ")
+def make_info(version: str = "test-1") -> ModelInfo:
     return ModelInfo(
         version=version,
-        mode=mode,
-        dataset=mode,
+        mode="all",
+        dataset="charset",
         trained_at=datetime(2026, 1, 1, tzinfo=UTC),
         accuracy=0.98,
         macro_f1=0.98,
         n_features=64,
-        classes=classes,
+        classes=tuple("0123456789АБЖ"),
         sklearn_version="0",
         best_params={},
     )
@@ -44,8 +40,8 @@ def make_info(version: str = "test-1", mode: str = "all") -> ModelInfo:
 class StubClassifier:
     """Always predicts ``label`` with the given confidence."""
 
-    def __init__(self, label: str = "7", confidence: float = 0.9, mode: str = "all") -> None:
-        self.info = make_info(mode=mode)
+    def __init__(self, label: str = "7", confidence: float = 0.9) -> None:
+        self.info = make_info()
         self._index = self.info.classes.index(label)
         self._confidence = confidence
 

@@ -20,7 +20,6 @@ class PredictionOut(BaseModel):
     confidence: float = Field(ge=0, le=1)
     candidates: list[CandidateOut]
     uncertain: bool
-    mode: str
     model_version: str
 
 
@@ -34,7 +33,6 @@ class ModelInfoOut(BaseModel):
     """Model metadata response."""
 
     version: str
-    mode: str
     dataset: str
     trained_at: datetime
     accuracy: float
@@ -57,7 +55,6 @@ class HistoryItemOut(BaseModel):
 
     id: UUID
     created_at: datetime
-    mode: str
     label: str
     confidence: float
     uncertain: bool
@@ -72,11 +69,3 @@ class HistoryPage(BaseModel):
     total: int
     limit: int
     offset: int
-
-
-class ModeOut(BaseModel):
-    """Availability of a recognition mode."""
-
-    name: str
-    title: str
-    loaded: bool

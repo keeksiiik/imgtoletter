@@ -1,4 +1,4 @@
-"""Dataset loading: sklearn digits and CoMNIST Cyrillic letters."""
+"""CoMNIST Cyrillic letters: download and reading of the archive."""
 
 import hashlib
 import logging
@@ -7,14 +7,6 @@ import urllib.request
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
-
-import numpy as np
-from numpy.typing import NDArray
-from sklearn.datasets import load_digits
-
-from imgtoletter.adapters.preprocessing.pillow_preprocessor import PillowPreprocessor
-from imgtoletter.domain.errors import InvalidImageError
-from imgtoletter.domain.modes import LETTERS
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +22,6 @@ _MAX_MEMBERS = 100_000
 _ESCAPED_NAME = re.compile(r"#U([0-9a-fA-F]{4})")
 # Folder "I" in the archive is not part of the 33-letter Russian alphabet.
 _SKIPPED_LABELS = frozenset({"I"})
-
-
-def load_digits_dataset() -> tuple[NDArray[np.float64], NDArray[np.str_]]:
-    """Load the bundled sklearn ``digits`` dataset (8x8 images, values 0..16).
-
-    Returns:
-        Feature matrix of shape ``(n, 64)`` and string labels ``"0"``..``"9"``.
-    """
-    data = load_digits()
-    return data.data.astype(np.float64), data.target.astype(str)
 
 
 def download_comnist(destination: Path) -> Path:
@@ -103,38 +85,3 @@ def iter_comnist_images(archive: Path) -> Iterator[tuple[str, bytes]]:
             if info.file_size > _MAX_MEMBER_BYTES:
                 raise ValueError(f"member too large: {info.filename}")
             yield label, zf.read(info)
-
-
-def load_letters_dataset(archive: Path) -> tuple[NDArray[np.float64], NDArray[np.str_]]:
-    """Load CoMNIST Cyrillic letters (uppercase only) as model features.
-
-    Every image goes through the same preprocessing as user input, so training and
-    inference see identical features.
-
-    Args:
-        archive: Path to ``Cyrillic.zip``.
-
-    Returns:
-        Feature matrix ``(n, side*side)`` and one-letter string labels.
-
-    Raises:
-        ValueError: If the archive is unusable or contains no images.
-    """
-    preprocessor = PillowPreprocessor(
-        side=LETTERS.side,
-        max_value=LETTERS.max_value,
-        max_bytes=_MAX_MEMBER_BYTES,
-        max_pixels=1_000_000,
-    )
-    features: list[NDArray[np.float64]] = []
-    labels: list[str] = []
-    for label, raw in iter_comnist_images(archive):
-        try:
-            features.append(preprocessor.to_features(raw))
-        except InvalidImageError:
-            logger.debug("skipping unusable CoMNIST image for %s", label)
-            continue
-        labels.append(label)
-    if not features:
-        raise ValueError("no letter images found in archive")
-    return np.stack(features), np.array(labels)
