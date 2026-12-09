@@ -39,6 +39,7 @@ class Prediction:
     uncertain: bool
     model_version: str
     image_sha256: str
+    probabilities: tuple[Candidate, ...] = ()  # all classes, in model class order
 
 
 @dataclass(frozen=True, slots=True)

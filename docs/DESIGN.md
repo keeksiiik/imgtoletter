@@ -3,6 +3,8 @@
 ## 1. Обзор
 Сервис распознавания рукописных цифр: scikit-learn (модель) + FastAPI (HTTP) + PostgreSQL (история). Архитектура — гексагональная (ports & adapters): доменное ядро не знает про FastAPI, sklearn и БД.
 
+> **Актуальное состояние.** Разделы 2, 6, 7, 10 и 11 написаны на этапе проектирования (digits 8×8). Итоговая реализация (одна модель на 53 класса, 16×16, шкала 0..255, набор `data/charset.npz`) описана в §16; при расхождении верен §16.
+
 ## 2. Выбор технологий и обоснования
 
 | Область | Выбор | Альтернативы | Почему |
@@ -17,7 +19,7 @@
 | Тесты | **pytest, pytest-asyncio, pytest-cov, httpx.AsyncClient, testcontainers, hypothesis (опц.)** | unittest | Фикстуры, параметризация, требования методички. |
 | Качество | **uv, ruff (lint+format), mypy --strict, pre-commit** | poetry, black, pylint | Единый быстрый тулинг; pylint избыточен при ruff (методичка относит «pylint без ruff» к ошибкам). |
 | Observability | **logging (текстовый формат) + OpenTelemetry** | Prometheus-only | OTel указан в методичке; готовая инструментация FastAPI (спаны выводятся в консоль). |
-| Датасет | **sklearn `load_digits` (8×8, 1797 шт.)** по умолчанию, **MNIST (`fetch_openml`)** опционально | EMNIST | digits встроен, не требует сети → детерминированные тесты и быстрый CI. MNIST — для демонстрации на 28×28 через конфиг `FEATURE_SHAPE`. |
+| Датасет | *(исходный план)* **sklearn `load_digits` (8×8)**; *в реализации* `data/charset.npz`: MNIST + Cyrillic-MNIST + CoMNIST, 23 400 образцов 16×16, 53 класса | EMNIST | digits встроен, не требует сети → детерминированные тесты и быстрый CI. MNIST — для демонстрации на 28×28 через конфиг `FEATURE_SHAPE`. |
 
 ## 3. Архитектурный стиль
 **Гексагональная архитектура** (облегчённая clean architecture). Выбрана вместо CQRS/event-driven: нагрузка простая, один синхронный use case «предсказать», отдельные read/write модели и брокер дали бы лишнюю сложность. Инференс sklearn — CPU-bound, поэтому выполняется в `run_in_executor`/threadpool, чтобы не блокировать event loop.
@@ -91,7 +93,7 @@ class HistoryRepository(Protocol):
 ## 6. Модель и обучение
 1. Загрузка датасета → stratified split 80/20 (`random_state` фиксирован).
 2. `Pipeline(StandardScaler, SVC(kernel="rbf", probability=True))`.
-3. `GridSearchCV` по `C ∈ {1, 10, 100}`, `gamma ∈ {scale, 1e-3, 1e-2}`, 5-fold.
+3. `GridSearchCV` (в итоговой реализации `C ∈ {3, 10}`, `gamma=scale`, 3-fold, `GroupKFold` при аугментации; сетка сокращена ради времени обучения на 53 классах).
 4. Метрики: accuracy, macro-F1, confusion matrix → в `metadata.json`.
 5. Сравнение baseline-моделей (LogReg, kNN, RandomForest, MLP) — таблица в REPORT.md.
 6. Артефакт: `model.joblib` + `metadata.json` (версия, хэш, метрики, версия sklearn). При загрузке проверяются SHA-256 и совпадение мажорной версии sklearn.
@@ -108,8 +110,8 @@ flowchart TD
   D -- нет --> F
   E --> F[Bounding box по порогу]
   F --> G[Квадрат с отступом + центрирование]
-  G --> H[Resize до 8x8, LANCZOS]
-  H --> I[Масштаб 0..16, flatten]
+  G --> H[Resize до 16x16, LANCZOS]
+  H --> I[Масштаб 0..255, flatten]
 ```
 Центрирование критично: пользовательские рисунки иначе систематически расходятся с распределением обучающих данных. Пустой холст → `EmptyImageError` (HTTP 422).
 
@@ -135,7 +137,7 @@ erDiagram
 | POST | `/api/v1/predict/canvas` | то же, тело `{ "image": "data:image/png;base64,…" }` |
 | GET | `/api/v1/history` | 200 `Page[PredictionOut]` |
 | GET | `/api/v1/model` | 200 `ModelInfoOut` |
-| GET | `/health/live`, `/health/ready` | 200/503 |
+| GET | `/health/live`, `/health/ready` | 200/503 (ready: модель загружена и, при включённой истории, БД отвечает) |
 
 Ошибки доменного слоя (`InvalidImageError`, `EmptyImageError`, `ModelNotLoadedError`) мапятся в HTTP централизованно exception handlers (формат RFC 7807 `application/problem+json`).
 
@@ -168,7 +170,7 @@ sequenceDiagram
 Моки — только на границах (классификатор, БД, время). Порог `--cov-fail-under=80`, ветки включены (`--cov-branch`). Тестовая картинка генерируется кодом из `digits.images`, а не внешним файлом.
 
 ## 11. Метрики качества
-Покрытие ≥ 80 % (цель 90 %); `mypy --strict` без ошибок; `ruff` без замечаний; accuracy ≥ 97 %; p95 инференса < 100 мс (замер в тесте/бенчмарке); цикломатическая сложность ≤ 10 (правило ruff `C901`).
+Покрытие ≥ 80 % (цель 90 %); `mypy --strict` без ошибок; `ruff` без замечаний; accuracy ≥ 97 % на digits (для единой модели из 53 классов достигнуто 89.5 %, см. REPORT); p95 инференса < 100 мс (замер в тесте/бенчмарке); цикломатическая сложность ≤ 10 (правило ruff `C901`).
 
 ## 12. CI/CD
 GitHub Actions: `lint` (ruff) → `typecheck` (mypy) → `test` (pytest + Docker для testcontainers, загрузка coverage) → `docker` (build, smoke `/health/live`). Кэш uv. Pre-commit: ruff, ruff-format, mypy, trailing-whitespace, check-yaml.

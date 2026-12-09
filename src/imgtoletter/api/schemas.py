@@ -19,6 +19,7 @@ class PredictionOut(BaseModel):
     label: str
     confidence: float = Field(ge=0, le=1)
     candidates: list[CandidateOut]
+    probabilities: dict[str, float]
     uncertain: bool
     model_version: str
 
