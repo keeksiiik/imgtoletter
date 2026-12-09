@@ -6,7 +6,6 @@
 - [TASK.md](docs/TASK.md) — техническое задание
 - [DESIGN.md](docs/DESIGN.md) — проектирование, диаграммы, обоснования
 - [REPORT.md](docs/REPORT.md) — результаты, ограничения, выводы
-- [DEFENSE.md](docs/DEFENSE.md) — план презентации и вопросы к защите
 
 ## Возможности
 - **Одна модель на всё**: цифры 0–9 и русские буквы, заглавные и строчные (53 класса). Внешне похожие пары регистров (О/о, С/с, К/к и др.) объединены в один класс. Выбирать режим не нужно.
@@ -66,7 +65,7 @@ src/imgtoletter/
   api/           # FastAPI: маршруты, схемы, DI, ошибки, UI
 migrations/      # Alembic
 tests/           # unit + integration
-docs/            # TASK, DESIGN, REPORT, DEFENSE
+docs/            # TASK, DESIGN, REPORT
 ```
 
 ## Ограничения
