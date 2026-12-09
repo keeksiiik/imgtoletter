@@ -22,7 +22,6 @@ class PredictionRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
-    mode: Mapped[str] = mapped_column(String(16), default="digits")
     label: Mapped[str] = mapped_column(String(8))
     confidence: Mapped[float] = mapped_column(Float)
     uncertain: Mapped[bool] = mapped_column(Boolean)

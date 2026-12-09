@@ -85,7 +85,6 @@ class PredictUseCase:
             confidence=best.probability,
             candidates=candidates,
             uncertain=best.probability < self._threshold,
-            mode=info.mode,
             model_version=info.version,
             image_sha256=hashlib.sha256(raw).hexdigest(),
         )

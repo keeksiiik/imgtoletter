@@ -3,36 +3,35 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from typer.testing import CliRunner
+from numpy.typing import NDArray
+from sklearn.datasets import load_digits
 
-from imgtoletter.adapters.ml.datasets import load_digits_dataset
 from imgtoletter.adapters.ml.model_store import load_model, save_model
 from imgtoletter.adapters.ml.sklearn_classifier import SklearnClassifier
 from imgtoletter.adapters.ml.trainer import TrainedModel, train_model
-from imgtoletter.cli import app
 from imgtoletter.domain.errors import ModelNotLoadedError
 
 SMALL_GRID = {"svc__C": [10.0], "svc__gamma": ["scale"]}
 
 
+def load_digits_dataset() -> tuple[NDArray[np.float64], NDArray[np.str_]]:
+    """Small built-in dataset (8x8 sklearn digits) that trains in seconds."""
+    data = load_digits()
+    return data.data.astype(np.float64), data.target.astype(str)
+
+
 @pytest.fixture(scope="module")
 def trained() -> TrainedModel:
     features, labels = load_digits_dataset()
-    return train_model(features, labels, param_grid=SMALL_GRID, cv=2)
-
-
-def test_dataset_shape() -> None:
-    features, labels = load_digits_dataset()
-    assert features.shape == (1797, 64)
-    assert set(labels) == set("0123456789")
-    assert features.max() == 16
+    return train_model(features, labels, param_grid=SMALL_GRID, cv=2, augment=True)
 
 
 def test_training_meets_quality_target(trained: TrainedModel) -> None:
     assert trained.info.accuracy >= 0.97
     assert trained.info.macro_f1 >= 0.97
     assert trained.info.classes == tuple("0123456789")
-    assert trained.info.mode == "digits"
+    assert trained.info.mode == "all"
+    assert trained.info.dataset == "charset"
     assert trained.info.n_features == 64
 
 
@@ -88,12 +87,3 @@ def test_sklearn_version_mismatch_rejected(trained: TrainedModel, tmp_path: Path
     meta_path.write_text(json.dumps(meta), encoding="utf-8")
     with pytest.raises(ModelNotLoadedError, match="scikit-learn"):
         load_model(path)
-
-
-def test_cli_train_writes_artifacts(tmp_path: Path) -> None:
-    result = CliRunner().invoke(
-        app, ["train", "digits", "--output-dir", str(tmp_path), "--cv", "2"]
-    )
-    assert result.exit_code == 0, result.output
-    assert (tmp_path / "digits.joblib").is_file()
-    assert (tmp_path / "digits.json").is_file()

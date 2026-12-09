@@ -26,9 +26,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def model_path_for(model_dir: Path, mode: str) -> Path:
-    """Return the artifact path of a mode inside the model directory."""
-    return model_dir / f"{mode}.joblib"
+def model_path_for(model_dir: Path, name: str) -> Path:
+    """Return the path of a named model artifact inside the model directory."""
+    return model_dir / f"{name}.joblib"
 
 
 def _metadata_path(model_path: Path) -> Path:

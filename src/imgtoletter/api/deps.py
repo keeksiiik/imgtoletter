@@ -1,14 +1,16 @@
 """FastAPI dependencies."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
-from fastapi import Depends, Query, Request
+from fastapi import Depends, Request
 
 from imgtoletter.application.predict import PredictUseCase
 from imgtoletter.config import Settings
 from imgtoletter.domain.errors import HistoryUnavailableError, ModelNotLoadedError
 from imgtoletter.domain.models import ModelInfo
 from imgtoletter.domain.ports import HistoryRepository
+
+_NO_MODEL = "no trained model loaded; run `imgtoletter train`"
 
 
 def get_settings(request: Request) -> Settings:
@@ -17,23 +19,19 @@ def get_settings(request: Request) -> Settings:
     return settings
 
 
-ModeName = Literal["all", "digits", "letters"]
-ModeQuery = Annotated[ModeName, Query(description="Recognition mode")]
-
-
-def get_predict_use_case(request: Request, mode: ModeQuery = "all") -> PredictUseCase:
-    """Return the predict use case of a mode or fail if its model is not loaded."""
-    use_case: PredictUseCase | None = request.app.state.predict_use_cases.get(mode)
+def get_predict_use_case(request: Request) -> PredictUseCase:
+    """Return the predict use case or fail if the model is not loaded."""
+    use_case: PredictUseCase | None = request.app.state.predict_use_case
     if use_case is None:
-        raise ModelNotLoadedError(f"no trained '{mode}' model loaded; run `imgtoletter train`")
+        raise ModelNotLoadedError(_NO_MODEL)
     return use_case
 
 
-def get_model_info(request: Request, mode: ModeQuery = "all") -> ModelInfo:
-    """Return the metadata of a mode's model or fail if it is not loaded."""
-    info: ModelInfo | None = request.app.state.model_infos.get(mode)
+def get_model_info(request: Request) -> ModelInfo:
+    """Return the metadata of the loaded model or fail if it is not loaded."""
+    info: ModelInfo | None = request.app.state.model_info
     if info is None:
-        raise ModelNotLoadedError(f"no trained '{mode}' model loaded; run `imgtoletter train`")
+        raise ModelNotLoadedError(_NO_MODEL)
     return info
 
 

@@ -12,8 +12,6 @@
   #label { font-size: 3rem; font-weight: bold; }
   .bar { height: 10px; background: #3b82f6; border-radius: 5px; }
   .row { display: grid; grid-template-columns: 2rem 1fr 4rem; align-items: center; gap: .5rem; margin: .2rem 0; }
-  fieldset { border: 1px solid #ccc; border-radius: 8px; margin-bottom: 1rem; }
-  fieldset label { margin-right: 1.2rem; cursor: pointer; }
   #preview { max-width: 280px; max-height: 280px; border-radius: 8px; border: 2px solid #555; }
   .warn { color: #b45309; }
   .err { color: #b91c1c; }
@@ -21,8 +19,7 @@
 </head>
 <body>
 <h1>Распознавание рукописного ввода</h1>
-<fieldset id="modes"><legend>Режим</legend></fieldset>
-<p id="hint">Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.</p>
+<p>Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.</p>
 <canvas id="pad" width="280" height="280"></canvas>
 <div>
   <button id="go">Распознать</button>
@@ -36,14 +33,6 @@
 const canvas = document.getElementById("pad");
 const ctx = canvas.getContext("2d");
 const result = document.getElementById("result");
-const modesBox = document.getElementById("modes");
-const hint = document.getElementById("hint");
-const HINTS = {
-  all: "Нарисуйте цифру или русскую букву (заглавную или строчную) крупно, одним цветом, по центру поля — или загрузите фото (PNG/JPEG): один символ тёмным по светлому, без посторонних предметов.",
-  digits: "Нарисуйте цифру от 0 до 9 крупно, одним цветом, по центру поля.",
-  letters: "Нарисуйте заглавную русскую букву крупно, одним цветом, по центру поля.",
-};
-let mode = "all";
 let drawing = false;
 
 function reset() {
@@ -83,36 +72,8 @@ for (const ev of ["pointerup", "pointercancel"]) {
 function show(html) { result.innerHTML = html; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
-function setMode(name) {
-  mode = name;
-  hint.textContent = HINTS[name] || "";
-  reset();
-}
-
-async function loadModes() {
-  try {
-    const modes = await (await fetch("/api/v1/modes")).json();
-    const loaded = modes.filter((m) => m.loaded);
-    if (loaded.length > 0 && !loaded.some((m) => m.name === mode)) setMode(loaded[0].name);
-    if (loaded.length <= 1) { modesBox.style.display = "none"; return; }
-    for (const m of loaded) {
-      const label = document.createElement("label");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "mode";
-      input.value = m.name;
-      input.checked = m.name === mode;
-      input.addEventListener("change", () => setMode(m.name));
-      label.append(input, " " + m.title + "");
-      modesBox.append(label);
-    }
-  } catch (err) {
-    /* page still works for the default mode */
-  }
-}
-
 function canvasRequest() {
-  return fetch(`/api/v1/predict/canvas?mode=${mode}`, {
+  return fetch("/api/v1/predict/canvas", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
@@ -122,7 +83,7 @@ function canvasRequest() {
 function uploadRequest(file) {
   const body = new FormData();
   body.append("file", file);
-  return fetch(`/api/v1/predict?mode=${mode}`, { method: "POST", body });
+  return fetch("/api/v1/predict", { method: "POST", body });
 }
 
 async function recognise(request) {
@@ -172,7 +133,6 @@ fileInput.addEventListener("change", () => {
   recognise(() => uploadRequest(file));
 });
 reset();
-loadModes();
 </script>
 </body>
 </html>

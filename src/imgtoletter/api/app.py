@@ -1,7 +1,7 @@
 """FastAPI application factory."""
 
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -21,7 +21,7 @@ from imgtoletter.api.ui import router as ui_router
 from imgtoletter.application.predict import PredictUseCase
 from imgtoletter.config import Settings
 from imgtoletter.domain.errors import ModelNotLoadedError
-from imgtoletter.domain.modes import MODES
+from imgtoletter.domain.model_spec import IMAGE_SIDE, MAX_VALUE, MODEL_NAME
 from imgtoletter.domain.ports import Classifier, HistoryRepository
 from imgtoletter.logging import configure_logging
 from imgtoletter.telemetry import setup_tracing, shutdown_tracing
@@ -29,54 +29,52 @@ from imgtoletter.telemetry import setup_tracing, shutdown_tracing
 logger = logging.getLogger(__name__)
 
 
-def _load_classifiers(settings: Settings) -> dict[str, Classifier]:
-    classifiers: dict[str, Classifier] = {}
-    for mode in MODES.values():
-        try:
-            pipeline, info = load_model(model_path_for(settings.model_dir, mode.name))
-        except ModelNotLoadedError as exc:
-            logger.warning("mode '%s' unavailable: %s", mode.name, exc)
-            continue
-        classifiers[mode.name] = SklearnClassifier(pipeline, info)
-    return classifiers
+def _load_classifier(settings: Settings) -> Classifier | None:
+    try:
+        pipeline, info = load_model(model_path_for(settings.model_dir, MODEL_NAME))
+    except ModelNotLoadedError as exc:
+        logger.warning("model unavailable: %s", exc)
+        return None
+    return SklearnClassifier(pipeline, info)
 
 
 def _wire(
     app: FastAPI,
     settings: Settings,
-    classifiers: Mapping[str, Classifier] | None,
+    classifier: Classifier | None,
     history: HistoryRepository | None,
     tracer: Tracer | None,
 ) -> None:
     """Build the object graph (composition root) and store it on ``app.state``."""
-    loaded = dict(classifiers) if classifiers is not None else _load_classifiers(settings)
+    loaded = classifier if classifier is not None else _load_classifier(settings)
     app.state.engine = None
     if history is None and settings.history_enabled:
         engine, factory = create_engine_and_factory(settings.database_url)
         app.state.engine = engine
         history = SqlAlchemyHistoryRepository(factory)
     app.state.history = history
-    app.state.model_infos = {name: clf.info for name, clf in loaded.items()}
-    app.state.predict_use_cases = {
-        name: PredictUseCase(
-            PillowPreprocessor(
-                side=MODES[name].side,
-                max_value=MODES[name].max_value,
-                max_bytes=settings.max_upload_bytes,
-                max_pixels=settings.max_image_pixels,
-            ),
-            clf,
-            settings.confidence_threshold,
-            history,
-            tracer,
-        )
-        for name, clf in loaded.items()
-    }
+    app.state.model_info = None
+    app.state.predict_use_case = None
+    if loaded is None:
+        return
+    app.state.model_info = loaded.info
+    app.state.predict_use_case = PredictUseCase(
+        PillowPreprocessor(
+            side=IMAGE_SIDE,
+            max_value=MAX_VALUE,
+            max_bytes=settings.max_upload_bytes,
+            max_pixels=settings.max_image_pixels,
+        ),
+        loaded,
+        settings.confidence_threshold,
+        history,
+        tracer,
+    )
 
 
 def create_app(
     settings: Settings | None = None,
-    classifiers: Mapping[str, Classifier] | None = None,
+    classifier: Classifier | None = None,
     history: HistoryRepository | None = None,
     span_exporter: SpanExporter | None = None,
 ) -> FastAPI:
@@ -84,8 +82,8 @@ def create_app(
 
     Args:
         settings: Optional settings override; loaded from the environment by default.
-        classifiers: Optional preloaded classifiers by mode name (used by tests); otherwise
-            the models are loaded from ``settings.model_dir`` at startup.
+        classifier: Optional preloaded classifier (used by tests); otherwise the model is
+            loaded from ``settings.model_dir`` at startup.
         history: Optional history repository (used by tests); otherwise created from
             ``settings`` when ``history_enabled`` is true.
         span_exporter: Optional OpenTelemetry exporter (tests); implies tracing is enabled.
@@ -98,7 +96,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        _wire(app, settings, classifiers, history, tracer)
+        _wire(app, settings, classifier, history, tracer)
         yield
         if provider is not None:
             shutdown_tracing(app, provider)

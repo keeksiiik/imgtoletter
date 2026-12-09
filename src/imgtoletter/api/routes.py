@@ -4,7 +4,7 @@ import base64
 import binascii
 from typing import Annotated
 
-from fastapi import APIRouter, File, Query, Request, UploadFile
+from fastapi import APIRouter, File, Query, UploadFile
 
 from imgtoletter.api.deps import HistoryDep, ModelInfoDep, PredictDep, SettingsDep
 from imgtoletter.api.schemas import (
@@ -13,12 +13,10 @@ from imgtoletter.api.schemas import (
     HistoryItemOut,
     HistoryPage,
     ModelInfoOut,
-    ModeOut,
     PredictionOut,
 )
 from imgtoletter.domain.errors import ImageTooLargeError, InvalidImageError
 from imgtoletter.domain.models import Prediction
-from imgtoletter.domain.modes import MODES
 
 router = APIRouter(prefix="/api/v1", tags=["recognition"])
 
@@ -31,7 +29,6 @@ def _out(prediction: Prediction) -> PredictionOut:
             CandidateOut(label=c.label, probability=c.probability) for c in prediction.candidates
         ],
         uncertain=prediction.uncertain,
-        mode=prediction.mode,
         model_version=prediction.model_version,
     )
 
@@ -58,7 +55,7 @@ def decode_data_url(data_url: str, max_bytes: int) -> bytes:
 async def predict(
     use_case: PredictDep, settings: SettingsDep, file: Annotated[UploadFile, File()]
 ) -> PredictionOut:
-    """Recognise a handwritten digit in an uploaded PNG/JPEG file."""
+    """Recognise a handwritten character in an uploaded PNG/JPEG file."""
     raw = await file.read(settings.max_upload_bytes + 1)
     return _out(await use_case.execute(raw))
 
@@ -67,16 +64,9 @@ async def predict(
 async def predict_canvas(
     body: CanvasIn, use_case: PredictDep, settings: SettingsDep
 ) -> PredictionOut:
-    """Recognise a handwritten digit drawn on a browser canvas."""
+    """Recognise a handwritten character drawn on a browser canvas."""
     raw = decode_data_url(body.image, settings.max_upload_bytes)
     return _out(await use_case.execute(raw))
-
-
-@router.get("/modes")
-async def modes(request: Request) -> list[ModeOut]:
-    """List recognition modes and whether their models are loaded."""
-    loaded = request.app.state.model_infos
-    return [ModeOut(name=m.name, title=m.title, loaded=m.name in loaded) for m in MODES.values()]
 
 
 @router.get("/model")
@@ -84,7 +74,6 @@ async def model(info: ModelInfoDep) -> ModelInfoOut:
     """Return metadata of the active model."""
     return ModelInfoOut(
         version=info.version,
-        mode=info.mode,
         dataset=info.dataset,
         trained_at=info.trained_at,
         accuracy=info.accuracy,
@@ -107,7 +96,6 @@ async def history(
             HistoryItemOut(
                 id=r.id,
                 created_at=r.created_at,
-                mode=r.prediction.mode,
                 label=r.prediction.label,
                 confidence=r.prediction.confidence,
                 uncertain=r.prediction.uncertain,

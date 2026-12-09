@@ -15,25 +15,16 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 from imgtoletter.adapters.ml.augment import augment_images
+from imgtoletter.domain.model_spec import MODEL_NAME
 from imgtoletter.domain.models import ModelInfo
-from imgtoletter.domain.modes import DIGITS, RecognitionMode
 
 logger = logging.getLogger(__name__)
 
+# 53 classes and ~23k samples: the search is kept small to train in a few minutes.
 DEFAULT_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
-    "svc__C": [1.0, 10.0, 100.0],
-    "svc__gamma": ["scale", 1e-3, 1e-2],
-}
-# Letter modes have 33-53 classes and 15-25k samples, so the search is kept small.
-LETTERS_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
-    "svc__C": [3.0, 10.0, 30.0],
-    "svc__gamma": ["scale"],
-}
-ALL_PARAM_GRID: Mapping[str, Sequence[str | float]] = {
     "svc__C": [3.0, 10.0],
     "svc__gamma": ["scale"],
 }
-_GRIDS = {"digits": DEFAULT_PARAM_GRID, "letters": LETTERS_PARAM_GRID, "all": ALL_PARAM_GRID}
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,11 +45,10 @@ def train_model(
     features: NDArray[np.float64],
     labels: NDArray[np.str_],
     *,
-    mode: RecognitionMode = DIGITS,
-    dataset: str | None = None,
+    dataset: str = "charset",
     param_grid: Mapping[str, Sequence[str | float]] | None = None,
     cv: int = 5,
-    augment: bool | None = None,
+    augment: bool = False,
     test_size: float = 0.2,
     seed: int = 42,
 ) -> TrainedModel:
@@ -70,12 +60,10 @@ def train_model(
     Args:
         features: Feature matrix ``(n_samples, n_features)``.
         labels: String class labels.
-        mode: Recognition mode the model is trained for.
-        dataset: Dataset name stored in the metadata; defaults to the mode name.
-        param_grid: Grid for ``GridSearchCV``; defaults depend on the mode.
+        dataset: Dataset name stored in the metadata.
+        param_grid: Grid for ``GridSearchCV``; ``DEFAULT_PARAM_GRID`` by default.
         cv: Number of cross-validation folds.
-        augment: Augment the training split with shifted and thickened copies; defaults to
-            true for digits only (the letters are real handwriting). Only the
+        augment: Augment the training split with shifted and thickened copies. Only the
             training split is augmented and folds are grouped by source image, so the
             held-out metrics stay honest.
         test_size: Fraction of data held out for the final evaluation.
@@ -87,11 +75,10 @@ def train_model(
     x_train, x_test, y_train, y_test = train_test_split(
         features, labels, test_size=test_size, stratify=labels, random_state=seed
     )
-    do_augment = mode is DIGITS if augment is None else augment
     groups = np.arange(len(y_train), dtype=np.int64)
-    if do_augment:
+    if augment:
         x_train, y_train, groups = augment_images(x_train, y_train)
-    grid = dict(param_grid or _GRIDS.get(mode.name, LETTERS_PARAM_GRID))
+    grid = dict(param_grid or DEFAULT_PARAM_GRID)
     search = GridSearchCV(_pipeline(probability=False), grid, cv=GroupKFold(cv), n_jobs=-1)
     search.fit(x_train, y_train, groups=groups)
     best = {str(k): v for k, v in search.best_params_.items()}
@@ -104,9 +91,9 @@ def train_model(
     macro_f1 = float(f1_score(y_test, predicted, average="macro"))
     trained_at = datetime.now(UTC)
     info = ModelInfo(
-        version=f"svc-{mode.name}-{trained_at:%Y%m%d%H%M%S}",
-        mode=mode.name,
-        dataset=dataset or mode.name,
+        version=f"svc-{MODEL_NAME}-{trained_at:%Y%m%d%H%M%S}",
+        mode=MODEL_NAME,
+        dataset=dataset,
         trained_at=trained_at,
         accuracy=accuracy,
         macro_f1=macro_f1,
