@@ -49,7 +49,7 @@ class PredictUseCase:
         CPU-bound work runs in a worker thread so the event loop stays responsive.
 
         Args:
-            raw: Encoded PNG/JPEG bytes.
+            raw: Encoded PNG/JPEG/HEIC bytes.
 
         Returns:
             The prediction.
@@ -87,4 +87,7 @@ class PredictUseCase:
             uncertain=best.probability < self._threshold,
             model_version=info.version,
             image_sha256=hashlib.sha256(raw).hexdigest(),
+            probabilities=tuple(
+                Candidate(c, float(p)) for c, p in zip(info.classes, proba, strict=True)
+            ),
         )

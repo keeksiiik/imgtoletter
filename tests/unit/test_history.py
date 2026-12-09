@@ -129,3 +129,20 @@ async def test_predict_survives_unreachable_postgres(url: str, tmp_path: Path) -
         assert history.status_code == 503
         assert history.headers["content-type"].startswith("application/problem+json")
     await engine.dispose()
+
+
+async def test_ready_reports_database_state(client: httpx.AsyncClient, tmp_path: Path) -> None:
+    assert (await client.get("/health/ready")).json() == {"status": "ok"}
+    _, factory = create_engine_and_factory(f"sqlite+aiosqlite:///{tmp_path / 'no' / 'x.db'}")
+    app = create_app(
+        Settings(model_dir=tmp_path / "none"),
+        StubClassifier(),
+        SqlAlchemyHistoryRepository(factory),
+    )
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as broken,
+    ):
+        response = await broken.get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "database unavailable"}

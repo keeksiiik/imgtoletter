@@ -28,6 +28,7 @@ def _out(prediction: Prediction) -> PredictionOut:
         candidates=[
             CandidateOut(label=c.label, probability=c.probability) for c in prediction.candidates
         ],
+        probabilities={c.label: c.probability for c in prediction.probabilities},
         uncertain=prediction.uncertain,
         model_version=prediction.model_version,
     )
@@ -55,7 +56,7 @@ def decode_data_url(data_url: str, max_bytes: int) -> bytes:
 async def predict(
     use_case: PredictDep, settings: SettingsDep, file: Annotated[UploadFile, File()]
 ) -> PredictionOut:
-    """Recognise a handwritten character in an uploaded PNG/JPEG file."""
+    """Recognise a handwritten character in an uploaded PNG/JPEG/HEIC file."""
     raw = await file.read(settings.max_upload_bytes + 1)
     return _out(await use_case.execute(raw))
 

@@ -51,7 +51,7 @@ def _upload(client: TestClient, data: bytes, name: str = "d.png") -> object:
     return client.post("/api/v1/predict", files={"file": (name, data, "image/png")})
 
 
-def test_predict_upload(client: TestClient) -> None:
+def test_predict_upload(client: TestClient, stub: StubClassifier) -> None:
     response = _upload(client, _stroke_png())
     assert response.status_code == 200  # type: ignore[attr-defined]
     body = response.json()  # type: ignore[attr-defined]
@@ -61,6 +61,9 @@ def test_predict_upload(client: TestClient) -> None:
     assert body["candidates"][0] == {"label": "7", "probability": pytest.approx(0.9)}
     assert body["uncertain"] is False
     assert "mode" not in body
+    assert len(body["probabilities"]) == len(stub.info.classes)
+    assert body["probabilities"]["7"] == pytest.approx(0.9)
+    assert sum(body["probabilities"].values()) == pytest.approx(1.0)
 
 
 def test_predict_canvas(client: TestClient) -> None:
