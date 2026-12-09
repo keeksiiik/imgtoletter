@@ -16,7 +16,7 @@
 | БД | **SQLAlchemy 2.0 (async) + asyncpg + Alembic, PostgreSQL** | SQLite, Tortoise | Типизированный 2.0-стиль, миграции, реальная БД в интеграционных тестах через testcontainers. |
 | Тесты | **pytest, pytest-asyncio, pytest-cov, httpx.AsyncClient, testcontainers, hypothesis (опц.)** | unittest | Фикстуры, параметризация, требования методички. |
 | Качество | **uv, ruff (lint+format), mypy --strict, pre-commit** | poetry, black, pylint | Единый быстрый тулинг; pylint избыточен при ruff (методичка относит «pylint без ruff» к ошибкам). |
-| Observability | **logging (JSON) + OpenTelemetry** | Prometheus-only | OTel указан в методичке; инструментация FastAPI/SQLAlchemy готовая. |
+| Observability | **logging (текстовый формат) + OpenTelemetry** | Prometheus-only | OTel указан в методичке; готовая инструментация FastAPI (спаны выводятся в консоль). |
 | Датасет | **sklearn `load_digits` (8×8, 1797 шт.)** по умолчанию, **MNIST (`fetch_openml`)** опционально | EMNIST | digits встроен, не требует сети → детерминированные тесты и быстрый CI. MNIST — для демонстрации на 28×28 через конфиг `FEATURE_SHAPE`. |
 
 ## 3. Архитектурный стиль

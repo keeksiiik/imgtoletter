@@ -15,7 +15,7 @@
 | F6 метаданные модели | `GET /api/v1/model` |
 | F7 обучение | `imgtoletter train` (GridSearchCV, метрики, SHA-256) |
 | F8 health | `/health/live`, `/health/ready` |
-| N7 observability | JSON-совместимые логи и трейсы OpenTelemetry (`IMGTOLETTER_OTEL_ENABLED=true`) |
+| N7 observability | текстовые логи (модуль `logging`, уровень через `LOG_LEVEL`) и трейсы OpenTelemetry (`IMGTOLETTER_OTEL_ENABLED=true`) |
 | F9 порог уверенности | флаг `uncertain`, настройка `IMGTOLETTER_CONFIDENCE_THRESHOLD` |
 | F10 цифры и буквы | одна модель на цифры и буквы обоих регистров; режимы `digits` и `letters` были, затем убраны (см. DESIGN §16) |
 
